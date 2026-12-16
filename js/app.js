@@ -8,6 +8,9 @@ import { INK, paint, Pen } from './canvas.js';
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
 const root = $('#app');
+const PUBLIC = 'https://adixsus.github.io/impostor/';
+const IN_DISCORD = /^\d+\.discordsays\.(com|localhost)$/.test(location.hostname);
+let D = null; // połączenie z Discordem, jeśli gra działa jako aktywność
 
 /* ------------------------------------------------------------ pamięć przeglądarki */
 
@@ -48,7 +51,8 @@ async function identity() {
 
 /* ------------------------------------------------------------ pokój */
 
-const brokers = () => { const b = new URLSearchParams(location.search).get('broker'); return b ? b.split(',') : undefined; };
+const roomUrl = () => (D ? PUBLIC : location.origin + location.pathname + location.search) + '#' + room.code;
+const brokers = () => { if (D) return D.brokers; const b = new URLSearchParams(location.search).get('broker'); return b ? b.split(',') : undefined; };
 
 async function enter(code, create) {
   if (!crypto?.subtle) return toast('Gra online wymaga adresu https.');
@@ -59,7 +63,7 @@ async function enter(code, create) {
   render();
   const me = await identity();
   const r = new Room({
-    code, me: me.id, vault: me.vault, pub: me.pub, name: prefs.name, brokers: brokers(),
+    code, me: me.id, vault: me.vault, pub: me.pub, name: prefs.name, brokers: brokers(), auto: D && G.cleanCfg(prefs.cfg),
     onChange: () => { if (room === r) { onRoom(); render(); } },
     onEvent: (e) => { if (room === r) onEvent(e); },
   });
@@ -161,8 +165,9 @@ const ALL = CATS.map((c) => c.id);
 const SAFE = ALL.filter((x) => x !== 'spicy');
 const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} i ${a.at(-1)}` : a[0] || '');
 
+const near = () => (D ? 'Na głos' : 'Obok siebie'), far = () => (D ? 'Na piśmie' : 'Na odległość');
 const SUM = {
-  mode: (c) => `${c.style === 'blisko' ? 'Obok siebie' : 'Na odległość'}, ${c.kind === 'rysunek' ? 'rysowanie' : 'słowa'}`,
+  mode: (c) => `${c.style === 'blisko' ? near() : far()}, ${c.kind === 'rysunek' ? 'rysowanie' : 'słowa'}`,
   cats: (c) => {
     const n = c.cats.length;
     if (!n) return 'Nic nie wybrano';
@@ -193,7 +198,7 @@ function setRows(cfg, n, online, edit) {
 
 const SHEET = {
   mode: (c) => `<h2>Tryb gry</h2>
-    <div class="tiles">${[['style', 'blisko', '👥', 'Obok siebie', 'Mówicie na głos'], ['style', 'zdalnie', '📡', 'Na odległość', 'Piszecie, jest czat'], ['kind', 'slowa', '💬', 'Słowa', 'Jedno słowo w kolejce'], ['kind', 'rysunek', '🎨', 'Rysowanie', 'Wspólna kartka']]
+    <div class="tiles">${[['style', 'blisko', D ? '🎙️' : '👥', near(), D ? 'Mówicie na kanale' : 'Mówicie na głos'], ['style', 'zdalnie', D ? '⌨️' : '📡', far(), 'Piszecie, jest czat'], ['kind', 'slowa', '💬', 'Słowa', 'Jedno słowo w kolejce'], ['kind', 'rysunek', '🎨', 'Rysowanie', 'Wspólna kartka']]
     .map(([k, v, e, t, d]) => `<button class="pickt" data-set="${k}" data-v='"${v}"' aria-pressed="${c[k] === v}"><i>${e}</i><b>${t}</b><small>${d}</small></button>`).join('')}</div>
     ${c.kind === 'rysunek' ? sw('oneLine', c.oneLine, 'Tylko jedna kreska', 'Każdy dorysowuje jedno pociągnięcie') : ''}`,
   cats: (c) => {
@@ -238,6 +243,10 @@ function setCfg(patch) {
 /* ------------------------------------------------------------ ekrany: start */
 
 function vHome() {
+  if (D) {
+    return `<main class="home"><div class="hero"><span class="cord"></span>${BALL}<h1>${TITLE}</h1><p>Wszyscy znają hasło. Prawie wszyscy.</p></div>
+      <nav class="stack">${tile('data-do="kanal"', '🎉', 'Wejdź do gry', 'Pokój tego kanału', 'main')}${tile('data-do="zasady"', '❓', 'Jak grać?', 'Zasady w minutę')}</nav></main>`;
+  }
   const last = mem.get('ostatni', null);
   const back = last && Date.now() - last.t < 12 * 3600e3 ? last.code : null;
   return `<main class="home"><div class="hero"><span class="cord"></span>${BALL}<h1>Impostor</h1><p>Wszyscy znają hasło. Prawie wszyscy.</p></div>
@@ -266,6 +275,10 @@ function vNew() {
     ${tile('data-new="kind" data-v="slowa"', '💬', 'Słowa', 'Każdy daje jedno słowo związane z hasłem')}
     ${tile('data-new="kind" data-v="rysunek"', '🎨', 'Rysowanie', 'Każdy dorysowuje coś na wspólnej kartce')}</div></main>`;
 }
+
+const vWho = () => `<main class="mid"><h2 class="ask">Kim jesteś?</h2><div class="stack">
+  <div class="cats">${ui.people.map((n, i) => `<button class="cat" data-me="${esc(n)}">${ava({ name: n, c: i })}<span>${esc(n)}</span></button>`).join('')}</div>
+  <form class="stack" data-form="nick"><input id="nick" maxlength="16" value="" placeholder="${ui.people.length ? 'albo wpisz inny nick' : 'Twój nick'}" aria-label="Twój nick"><button class="btn">Wchodzę</button></form></div></main>`;
 
 const vName = () => `<main class="mid">${bar(ui.next.create ? 'Nowy pokój' : `Pokój ${ui.next.code}`, 'home')}
   <h2 class="ask">Jak mają Cię widzieć inni?</h2><form class="stack" data-form="nick">
@@ -313,9 +326,9 @@ const people = (S, boss) => `<ul class="people">${S.ps.map((p) => `<li data-k="$
   ${boss && p.id !== room.me ? `<button class="icon sm" data-do="kick" data-id="${p.id}" aria-label="Wyproś: ${esc(p.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}</li>`).join('')}</ul>`;
 
 function invite() {
-  const url = location.origin + location.pathname + location.search + '#' + room.code;
+  const url = roomUrl();
   return `<section class="invite"><div class="codebig" aria-label="Kod pokoju">${[...room.code].map((c) => `<span>${c}</span>`).join('')}</div>
-    <div class="two"><button class="btn" data-do="share">${navigator.share && matchMedia('(pointer:coarse)').matches ? 'Wyślij link' : 'Kopiuj link'}</button><button class="btn" data-do="qr">${ui.qr ? 'Ukryj kod QR' : 'Kod QR'}</button></div>
+    <div class="two"><button class="btn" data-do="share">${D ? 'Zaproś na kanał' : navigator.share && matchMedia('(pointer:coarse)').matches ? 'Wyślij link' : 'Kopiuj link'}</button><button class="btn" data-do="qr">${ui.qr ? 'Ukryj kod QR' : 'Kod QR'}</button></div>
     ${ui.qr ? `<div class="qr" data-k="qr" data-keep data-url="${esc(url)}"></div>` : ''}</section>`;
 }
 
@@ -505,7 +518,7 @@ function render() { if (!raf) { raf = requestAnimationFrame(now); late = setTime
 function now() {
   cancelAnimationFrame(raf); clearTimeout(late); raf = 0;
   const msgs = $('#msgs'), stick = !msgs || msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
-  const v = { dom: vHome, nick: vName, dolacz: vJoin, nowy: vNew, zasady: vRules, pokoj: vRoom, lokalnie: vLocal }[ui.view]();
+  const v = { dom: vHome, nick: vName, dolacz: vJoin, nowy: vNew, kto: vWho, laduje: () => `<main class="mid"><div class="empty">${BALL}<p>Łączę z Discordem…</p></div></main>`, zasady: vRules, pokoj: vRoom, lokalnie: vLocal }[ui.view]();
   morph(root, `<div class="view" data-k="${ui.view}">${v}</div>${dialog()}<div class="toast" role="status" data-k="toast">${esc(ui.toast)}</div>`);
   const m = $('#msgs'); if (m && stick) m.scrollTop = m.scrollHeight;
   document.querySelectorAll('.qr').forEach(async (q) => {
@@ -575,7 +588,7 @@ function go(next) { ui.next = next; ui.t0 = Date.now(); ui.dlg = null; if (prefs
 function start() { const n = ui.next; ui.t0 = Date.now(); enter(n.code, n.create); }
 
 const DO = {
-  home,
+  home, kanal: () => channel(),
   nowy: () => { room?.shut?.(); room = null; ui.next = { step: 1, create: {}, code: G.newCode() }; ui.view = 'nowy'; render(); scrollTo(0, 0); },
   krok: () => { ui.next.step = 1; render(); },
   dolacz: () => { ui.view = 'dolacz'; ui.focus = '#kod'; render(); scrollTo(0, 0); },
@@ -591,7 +604,8 @@ const DO = {
   kick: (el) => { ui.dlg = { k: 'kick', id: el.dataset.id }; render(); },
   'kick-yes': () => { const id = ui.dlg.id; ui.dlg = null; room.act({ t: 'wyrzuc', v: id }); render(); },
   async share() {
-    const url = location.origin + location.pathname + location.search + '#' + room.code;
+    if (D) { try { await D.invite(); } catch { toast('Nie możesz tu zapraszać. Podaj kod pokoju.'); } return; }
+    const url = roomUrl();
     if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: TITLE, text: `Dołącz do gry, kod ${room.code}`, url }); } catch { /* anulowane */ } return; }
     try { await navigator.clipboard.writeText(url); toast('Link skopiowany'); } catch { toast(`Kod pokoju: ${room.code}`); }
   },
@@ -639,6 +653,7 @@ root.addEventListener('click', (e) => {
   else if (d.see) setCfg({ see: { [d.see]: JSON.parse(d.v) } });
   else if (d.set) setCfg({ [d.set]: JSON.parse(d.v) });
   else if (d.cat) { const c = cfgNow().cats; setCfg({ cats: c.includes(d.cat) ? c.filter((x) => x !== d.cat) : [...c, d.cat] }); if (d.cat === CUSTOM.id) ui.focus = '#custom'; }
+  else if (d.me) { prefs.name = d.me; savePrefs(); channel(); }
   else if (d.vote) room.act({ t: 'glos', v: d.vote });
   else if (d.emo) room.emo(d.emo);
 });
@@ -662,7 +677,7 @@ root.addEventListener('submit', (e) => {
     prefs.name = n.slice(0, 16); savePrefs(); go({ code: c });
   }
   else if (!v) i.focus();
-  else if (f === 'nick') { prefs.name = v.slice(0, 16); savePrefs(); start(); }
+  else if (f === 'nick') { prefs.name = v.slice(0, 16); savePrefs(); if (D) channel(); else start(); }
   else if (f === 'slowo') {
     if (room.card && !room.card.imp && G.leaks(v, room.card.word)) return toast('To zdradza hasło. Wymyśl coś innego.');
     if (room.S.r.words.some((w) => G.norm(w.w) === G.norm(v) && w.w)) return toast('To słowo już padło.');
@@ -688,11 +703,25 @@ addEventListener('pagehide', () => room?.bye?.());
 addEventListener('pageshow', (e) => { if (e.persisted) room?.back?.(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ui.view !== 'dom') stayAwake(); });
 addEventListener('resize', drawSoon);
-addEventListener('hashchange', route);
+addEventListener('hashchange', () => { if (!IN_DISCORD) route(); });
 
 function route() {
   const c = G.cleanCode(location.hash.slice(1));
   if (c.length === 5) { if (room?.code !== c) go({ code: c }); } else if (ui.view !== 'dom' && ui.view === 'pokoj') home(); else render();
 }
-route();
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+/** Wejście do pokoju kanału. Za pierwszym razem pytamy, kim jesteś. */
+async function channel() {
+  if (!prefs.name) {
+    ui.people = await D.people();
+    if (ui.people.length !== 1) { ui.view = 'kto'; return render(); }
+    [prefs.name] = ui.people; savePrefs();
+  }
+  go({ code: D.code });
+}
+
+if (IN_DISCORD) {
+  ui.view = 'laduje'; render();
+  import('./discord.js').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+    .catch((e) => { console.error(e); ui.view = 'laduje'; toast('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.'); });
+} else route();
+if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

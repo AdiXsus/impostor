@@ -17,11 +17,24 @@ Gra w impostora po polsku, w przeglądarce. Wszyscy znają hasło. Prawie wszysc
 
 ## Jak to działa
 
-Strona to same statyczne pliki na GitHub Pages, bez frameworka i bez budowania. Przeglądarka jednego z graczy prowadzi pokój, a wiadomości przechodzą równolegle przez trzy publiczne brokery MQTT. Dwie inne przeglądarki trzymają zaszyfrowaną kopię stanu, więc gdy prowadzący zniknie, jedna z nich przejmuje grę po kilku sekundach.
+Strona to same statyczne pliki na GitHub Pages, bez frameworka i bez budowania. Przeglądarka jednego z graczy prowadzi pokój, a wiadomości przechodzą równolegle przez trzy publiczne brokery MQTT (EMQX, HiveMQ, shiftr.io). Dwie inne przeglądarki trzymają zaszyfrowaną kopię stanu, więc gdy prowadzący zniknie, jedna z nich przejmuje grę po kilku sekundach.
 
 Wiadomości są szyfrowane kluczem wyprowadzonym z kodu pokoju, a karty dodatkowo kluczem konkretnego gracza. To zabezpieczenie na miarę gry towarzyskiej: ktoś, kto zna się na narzędziach deweloperskich i prowadzi pokój, może podejrzeć hasło.
 
 Publiczne brokery są darmowe i nie dają gwarancji działania. Żeby podpiąć własny (np. darmowy klaster HiveMQ Cloud albo EMQX), zmień `DEFAULT_BROKERS` w `js/net.js`.
+
+## Discord Activity
+
+Ta sama strona działa jako aktywność na kanale Discorda (`js/discord.js`). Pokój jest przypisany do kanału, a osoby spoza Discorda mogą dołączyć kodem ze strony. W [Developer Portal](https://discord.com/developers/applications) trzeba włączyć **Activities** i ustawić **URL Mappings**:
+
+| Prefix | Target |
+| --- | --- |
+| `/` (root) | `adixsus.github.io/impostor` |
+| `/b1` | `broker.emqx.io:8084` |
+| `/b2` | `broker.hivemq.com:8884` |
+| `/b3` | `public.cloud.shiftr.io` |
+
+Gra nie loguje graczy przez Discorda i nie potrzebuje bota ani żadnego sekretu.
 
 ## Zmiany
 

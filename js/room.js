@@ -22,8 +22,10 @@ const better = (a, b) => a.e !== b.e ? a.e > b.e : a.r !== b.r ? a.r > b.r : a.h
 
 export class Room {
   /** status: laczenie | szukam | pusto | gra | odmowa */
-  constructor({ code, me, vault, pub, name, brokers, onChange, onEvent }) {
-    Object.assign(this, { code, me, vault, pub, name, brokers, onChange, onEvent });
+  constructor({ code, me, vault, pub, name, brokers, auto, onChange, onEvent }) {
+    // auto: ustawienia dla pokoju kanału na Discordzie. Gdy nikogo nie ma, otwieramy go bez pytania.
+    Object.assign(this, { code, me, vault, pub, name, brokers, auto, onChange, onEvent });
+    this.patience = auto ? 2500 + Math.random() * 2500 : 5000;
     this.status = 'laczenie';
     this.S = null; this.hosting = false;
     this.card = null; this.cardFor = null; this.vote = null;
@@ -165,9 +167,9 @@ export class Room {
       this.succession(now);
     } else if (this.status === 'szukam' || this.status === 'pusto') {
       if (now - (this.lastHello || 0) > 1500) this.hello();
-      if (this.status === 'szukam' && now - this.upSince > 5000 && now - this.heard > 5000) {
+      if (this.status === 'szukam' && now - this.upSince > this.patience && now - this.heard > this.patience) {
         const old = savedRoom(this.code);
-        if (old) this.revive(old); else { this.status = 'pusto'; this.onChange(); }
+        if (old) this.revive(old); else if (this.auto) this.hostFresh(this.auto); else { this.status = 'pusto'; this.onChange(); }
       }
     }
   }

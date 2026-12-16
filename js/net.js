@@ -9,7 +9,7 @@ const dec = new TextDecoder();
 export const DEFAULT_BROKERS = [
   'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',
-  'wss://test.mosquitto.org:8081/mqtt',
+  { url: 'wss://public.cloud.shiftr.io/', user: 'public', pass: 'public' },
 ];
 
 /* ------------------------------------------------------------ mini klient MQTT 3.1.1, QoS 0 */
@@ -26,8 +26,9 @@ function packet(head, body) {
 }
 
 class Mqtt {
-  constructor(url, topics, onMessage, onStatus) {
-    Object.assign(this, { url, topics, onMessage, onStatus, up: false, dead: false, tries: 0 });
+  constructor(broker, topics, onMessage, onStatus) {
+    const { url, user, pass } = typeof broker === 'string' ? { url: broker } : broker;
+    Object.assign(this, { urls: [url].flat(), user, pass, topics, onMessage, onStatus, up: false, dead: false, tries: 0 });
     this.open();
   }
 
@@ -36,12 +37,13 @@ class Mqtt {
     clearTimeout(this.retry);
     this.buf = new Uint8Array(0);
     let ws;
-    try { ws = this.ws = new WebSocket(this.url, 'mqtt'); } catch { return this.again(); }
+    try { ws = this.ws = new WebSocket(this.urls[this.tries % this.urls.length], 'mqtt'); } catch { return this.again(); }
     ws.binaryType = 'arraybuffer';
     this.guard = setTimeout(() => { if (!this.up) this.drop(ws); }, 15000);
     ws.onopen = () => {
       const id = 'ks' + Math.random().toString(36).slice(2, 14);
-      ws.send(packet(0x10, [...str('MQTT'), 4, 2, 0, 30, ...str(id)]));
+      const auth = this.user ? [...str(this.user), ...str(this.pass)] : [];
+      ws.send(packet(0x10, [...str('MQTT'), 4, this.user ? 0xc2 : 2, 0, 30, ...str(id), ...auth]));
     };
     ws.onmessage = (e) => { if (ws === this.ws) this.feed(new Uint8Array(e.data)); };
     ws.onclose = ws.onerror = () => this.drop(ws);
