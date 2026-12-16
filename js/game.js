@@ -1,7 +1,7 @@
 // Silnik gry: czyste zasady, bez sieci i bez ekranu.
 // Stan trzyma prowadzący (przeglądarka jednego z graczy) i tylko on go zmienia.
 
-import { CATS, CUSTOM, catOf, parseCustom } from './words.js?v=9';
+import { CATS, CUSTOM, catOf, parseCustom } from './words.js?v=10';
 
 export const MIN = 3;
 export const MAX = 20;
@@ -175,7 +175,7 @@ export const cleanAv = (x) => (/^\d{15,22}\/(a_)?[0-9a-f]{32}$/.test(x) ? x : nu
 export function join(S, { id, name, pub, safe, av }, now) {
   if (S.ban.includes(id)) return 'ban';
   if (safe && !S.cfg.safe) S.cfg = cleanCfg({ safe: true }, S.cfg);
-  name = cleanText(name, 16) || 'Player';
+  name = cleanText(name, 20) || 'Player';
   let p = P(S, id);
   if (!p) {
     // Ten sam nick, a tamten jest offline: to ta sama osoba z innego telefonu. Dostaje swoje miejsce.
@@ -186,7 +186,9 @@ export function join(S, { id, name, pub, safe, av }, now) {
     p.pub = pub; p.seen = now; p.av = cleanAv(av);
     if (S.r?.who[id]) S.r.who[id].av = p.av;
     if (!p.on) p.on = true;
-    if (S.phase === 'lobby' && p.name !== name) p.name = uniq(S, name, id);
+    // Na Discordzie nick zależy od serwera, więc przy każdym wejściu bierzemy aktualny.
+    if (p.name !== name) p.name = uniq(S, name, id);
+    if (S.r?.who[id]) S.r.who[id].name = p.name;
     return null;
   }
   if (S.ps.length >= MAX) return 'pelny';

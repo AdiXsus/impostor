@@ -187,3 +187,9 @@ test('awatar: przyjmujemy tylko poprawny adres z Discorda', () => {
   const S = room(3); G.join(S, { id: 'x', name: 'X', pub: 'x', av: ok }, 1); assert.equal(S.ps[3].av, ok);
   for (const av of ['"><script>', '../../x', '1/2', null, undefined, {}]) { G.join(S, { id: 'x', name: 'X', pub: 'x', av }, 2); assert.equal(S.ps[3].av, null); }
 });
+
+test('nick zmienia się razem z tym, jaki gracz ma na Discordzie', () => {
+  const S = room(3); G.act(S, 'p0', { t: 'start' }, 1);
+  G.join(S, { id: 'p1', name: 'Smerf', pub: 'k1' }, 2); assert.equal(S.ps[1].name, 'Smerf'); assert.equal(S.r.who.p1.name, 'Smerf'); assert.equal(S.ps.length, 3);
+  G.join(S, { id: 'p2', name: 'Smerf', pub: 'k2' }, 3); assert.equal(S.ps[2].name, 'Smerf 2'); G.join(S, { id: 'p2', name: 'Smerf', pub: 'k2' }, 4); assert.equal(S.ps[2].name, 'Smerf 2');
+});
