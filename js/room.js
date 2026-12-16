@@ -9,6 +9,15 @@ const key = (code) => `ks:pokoj2:${code}`;
 export function savedRoom(code) {
   try { const x = JSON.parse(localStorage.getItem(key(code))); return x && Date.now() - x.t < 24 * 3600e3 ? x : null; } catch { return null; }
 }
+/** Kopie pokoi starsze niż doba kasujemy przy otwarciu gry (tak obiecuje polityka prywatności). */
+export function purgeRooms() {
+  try {
+    Object.keys(localStorage).filter((k) => /^ks:pokoj2?:/.test(k)).forEach((k) => {
+      let t = 0; try { t = JSON.parse(localStorage.getItem(k)).t || 0; } catch { /* uszkodzony wpis */ }
+      if (Date.now() - t > 24 * 3600e3) localStorage.removeItem(k);
+    });
+  } catch { /* brak dostępu do pamięci */ }
+}
 function saveRoom(code, S, pub = false) {
   try {
     localStorage.setItem(key(code), JSON.stringify({ t: Date.now(), S, pub }));

@@ -2,7 +2,7 @@ import { esc, morph } from './dom.js';
 import * as G from './game.js';
 import { CATS, CUSTOM, parseCustom } from './words.js';
 import { newIdentity, makeVault } from './net.js';
-import { Room, savedRoom } from './room.js';
+import { Room, purgeRooms } from './room.js';
 import { INK, paint, Pen } from './canvas.js';
 
 const TITLE = 'Impostor';
@@ -292,7 +292,7 @@ const vRules = () => `<main>${bar('Jak grać?', 'home')}
   <h2>🎯 Ostatnia szansa</h2><p>Złapany impostor może jeszcze zgadnąć hasło. Jeśli trafi, wygrywa.</p>
   <h2>⭐ Specjalne przypadki</h2><p>Po włączeniu liczba impostorów jest losowa. Może nie być żadnego, a mogą nimi być wszyscy.</p>
   <h2>🏆 Punkty</h2><p>Wygrywa impostor: 2 punkty dla niego. Wygrywa ekipa: 1 punkt dla każdego. Za wskazanie impostora jest dodatkowy punkt.</p>
-  <h2>🔁 Powrót do pokoju</h2><p>Po odświeżeniu albo utracie zasięgu wejdź z tym samym linkiem i wracasz na swoje miejsce. Z innego telefonu wpisz ten sam nick.</p></section></main>`;
+  <h2>🔁 Powrót do pokoju</h2><p>Po odświeżeniu albo utracie zasięgu wejdź z tym samym linkiem i wracasz na swoje miejsce. Z innego telefonu wpisz ten sam nick.</p></section>${D ? '' : '<p class="links legal"><a class="link" href="terms-of-service.html">Regulamin</a><a class="link" href="privacy-policy.html">Polityka prywatności</a></p>'}</main>`;
 
 /* ------------------------------------------------------------ ekrany: pokój */
 
@@ -719,6 +719,7 @@ async function channel() {
   go({ code: D.code });
 }
 
+purgeRooms();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
   import('./discord.js').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
