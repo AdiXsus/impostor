@@ -2,7 +2,7 @@
 
 Gra w impostora po polsku, w przeglądarce. Wszyscy znają hasło, poza jedną osobą.
 
-**Graj: https://adixsus.github.io/kto-sciemnia/**
+**Graj: https://adixsus.github.io/impostor/**
 
 ## Co jest w środku
 
