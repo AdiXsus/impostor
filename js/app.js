@@ -1,10 +1,10 @@
-import { esc, morph } from './dom.js?v=11';
-import * as G from './game.js?v=11';
-import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=11';
-import { T, L, setLang } from './i18n.js?v=11';
-import { newIdentity, makeVault } from './net.js?v=11';
-import { Room, purgeRooms } from './room.js?v=11';
-import { INK, paint, Pen } from './canvas.js?v=11';
+import { esc, morph } from './dom.js?v=13';
+import * as G from './game.js?v=13';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=13';
+import { T, L, setLang } from './i18n.js?v=13';
+import { newIdentity, makeVault } from './net.js?v=13';
+import { Room, purgeRooms } from './room.js?v=13';
+import { INK, paint, Pen } from './canvas.js?v=13';
 
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -137,6 +137,8 @@ const secs = (n) => (n === 0 ? 'bez limitu' : n < 120 ? `${n} s` : n % 60 ? `${M
 
 const BALL = '<img class="ball" src="img/kula.webp" width="180" height="180" alt="">';
 
+// Przycisk pokazujemy tylko tam, gdzie przeglądarka albo Discord na to pozwala.
+const FULL = document.fullscreenEnabled && matchMedia('(hover: hover) and (min-width: 700px)').matches;
 const bar = (title, back, extra = '') => `<header class="bar">
   <button class="icon" data-do="${back}" aria-label="${T('Wróć')}"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
   <h1>${title}</h1>${extra || '<span class="icon"></span>'}</header>`;
@@ -328,7 +330,7 @@ function vRoom() {
   const inR = S.r?.order.includes(room.me);
   const body = { lobby: vLobby, karty: vCards, kolejka: vTurns, rysowanie: vDraw, rozmowa: vTalk, glosowanie: vVote, ostatnia: vLast, wynik: vResult }[S.phase](S, boss, inR);
   const chat = S.cfg.style === 'zdalnie' && S.phase !== 'karty';
-  return `<main class="room ${chat ? 'with-chat' : ''}">${bar(T('Pokój {0}', room.code), 'ask-leave', `<button class="icon" data-do="invite" aria-label="${T('Zaproś')}"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c.6-4 3.4-6 7-6s6.4 2 7 6M19 7v6M16 10h6"/></svg></button>`)}
+  return `<main class="room ${chat ? 'with-chat' : ''} ${S.phase === 'rysowanie' ? 'draw' : ''}">${bar(T('Pokój {0}', room.code), 'ask-leave', `${FULL ? `<button class="icon" data-do="full" aria-label="${document.fullscreenElement ? T('Zamknij pełny ekran') : T('Pełny ekran')}"><svg viewBox="0 0 24 24"><path d="${document.fullscreenElement ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}"/></svg></button>` : ''}<button class="icon" data-do="invite" aria-label="${T('Zaproś')}"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c.6-4 3.4-6 7-6s6.4 2 7 6M19 7v6M16 10h6"/></svg></button>`)}
     ${room.links ? '' : `<p class="note bad" data-k="net">${T('Brak połączenia. Łączę ponownie…')}</p>`}
     ${S.r && !inR && S.phase !== 'wynik' ? `<p class="note" data-k="spec">${T('Ta runda już trwa. Wchodzisz od następnej.')}</p>` : ''}
     <div class="stage" data-k="stage-${S.phase}">${body}</div>${chat ? vChat(S) : ''}</main>`;
@@ -364,7 +366,9 @@ const strip = () => {
   return c.imp ? `<button class="strip imp" data-hold data-k="strip"><b>${T('Jesteś impostorem')}</b><span>${clues(c, nameOf).map(([a, b]) => `${a}: ${esc(b)}`).join('<br>')}</span></button>`
     : `<button class="strip lit" data-hold data-k="strip"><b>${esc(c.word)}</b><span>${esc(catName(c.cat, c.lang))}</span></button>`;
 };
-const lapHead = (S, t) => `<div class="title"><h2>${t}</h2><p>${S.r.note ? (S.r.note === 'remis' ? T('Remis w głosowaniu. ') : T('Gramy dalej. ')) : ''}${T('Kolejka {0}. {1}.', S.r.lap, countImps(S))}</p></div>`;
+const missed = (S) => (S.r.miss ? `<p class="miss" data-k="miss${S.r.idx}">⏭️ ${T('{0}: pominięte', esc(nameOf(S.r.miss)))}</p>` : '');
+const skipped = (S, id) => S.r.skips?.some((x) => x.p === id && x.lap === S.r.lap);
+const lapHead = (S, t) => `<div class="title"><h2>${t}</h2><p>${S.r.note ? (S.r.note === 'remis' ? T('Remis w głosowaniu. ') : T('Gramy dalej. ')) : ''}${T('Kolejka {0}. {1}.', S.r.lap, countImps(S))}</p>${missed(S)}</div>`;
 
 function vCards(S, boss, inR) {
   const r = S.r;
@@ -385,7 +389,7 @@ function hints(S) {
   if (!r.words.length) return '';
   return `<ul class="said panel">${r.order.map((id) => {
     const w = r.words.filter((x) => x.p === id);
-    return w.length ? `<li data-k="${id}">${ava(person(id), 'sm')}<span>${esc(nameOf(id))}</span><b>${w.map((x) => (x.w ? esc(x.w) : `<i>${T('cisza')}</i>`)).join(', ')}</b></li>` : '';
+    return w.length ? `<li data-k="${id}">${ava(person(id), 'sm')}<span>${esc(nameOf(id))}</span><b>${w.map((x) => (x.w ? esc(x.w) : `<i>${T('pominięte')}</i>`)).join(', ')}</b></li>` : '';
   }).join('')}</ul>`;
 }
 
@@ -397,7 +401,7 @@ function vTurns(S, boss) {
 }
 
 const sheet = (S) => `<div class="sheet" data-k="sheet"><canvas id="cv" data-keep class="${S.phase === 'rysowanie' && G.turnOf(S.r) === room.me ? 'mine' : ''}"></canvas></div>
-  <ul class="legend">${S.r.order.map((id) => `<li style="--c:${INK[person(id).c % 20]}">${esc(nameOf(id))}</li>`).join('')}</ul>`;
+  <ul class="legend">${S.r.order.map((id) => `<li style="--c:${INK[person(id).c % 20]}">${esc(nameOf(id))}${skipped(S, id) ? ` <i>(${T('pominięte')})</i>` : ''}</li>`).join('')}</ul>`;
 
 function vDraw(S, boss) {
   const cur = G.turnOf(S.r), mine = cur === room.me;
@@ -415,8 +419,8 @@ function vVote(S, boss, inR) {
   const r = S.r, my = room.vote;
   const opt = (id, inner, cls = '') => `<button class="pick ${cls}" data-k="${id}" data-vote="${id}" aria-pressed="${my === id}" ${!inR || id === room.me ? 'disabled' : ''}>${inner}</button>`;
   const on = S.ps.filter((p) => p.on && r.order.includes(p.id)).length;
-  return `<div class="title"><h2>${T('Kto jest impostorem?')}</h2><p>${inR ? T('Głos możesz zmienić, dopóki wszyscy nie zagłosują') : T('Trwa głosowanie')}</p></div>
-    <div class="picks">${r.order.filter((id) => !r.gone.includes(id)).map((id) => opt(id, `${ava(person(id))}<span><b>${esc(nameOf(id))}</b><small>${esc(r.words.filter((w) => w.p === id && w.w).map((w) => w.w).join(', '))}</small></span>${r.voted.includes(id) ? `<em aria-label="${T('głos oddany')}">✓</em>` : ''}`)).join('')}
+  return `<div class="title"><h2>${T('Kto jest impostorem?')}</h2><p>${inR ? T('Głos możesz zmienić, dopóki wszyscy nie zagłosują') : T('Trwa głosowanie')}</p>${missed(S)}</div>
+    <div class="picks">${r.order.filter((id) => !r.gone.includes(id)).map((id) => opt(id, `${ava(person(id))}<span><b>${esc(nameOf(id))}</b><small>${esc((r.words.length ? r.words.filter((w) => w.p === id).map((w) => w.w || T('pominięte')) : skipped(S, id) ? [T('pominięte')] : []).join(', '))}</small></span>${r.voted.includes(id) ? `<em aria-label="${T('głos oddany')}">✓</em>` : ''}`)).join('')}
     ${S.cfg.chaos ? opt('nikt', `<i>😇</i><span><b>${T('Nie ma impostora')}</b></span>`, 'alt') : ''}
     ${r.lap < G.MAX_LAPS ? opt('dalej', `<i>⏭️</i><span><b>${T('Gramy dalej')}</b><small>${T('Jeszcze jedna kolejka')}</small></span>`, 'alt') : ''}</div>
     ${S.cfg.kind === 'rysunek' ? sheet(S) : ''}
@@ -460,7 +464,7 @@ function vResult(S, boss) {
 
 const EMO = ['😂', '🤨', '😱', '👏', '🤥', '🔥'];
 function vChat(S) {
-  return `<aside class="chat panel" data-k="chat"><h2>${T('Czat')}</h2><div class="msgs" id="msgs">${S.chat.map((m) => (m.sys ? `<p class="sys" data-k="m${m.n}">${esc(typeof m.sys === 'string' ? m.sys : T({ join: '{0} dołącza', back: '{0} wraca z innego urządzenia', kick: '{0} wylatuje z pokoju', left: '{0} wychodzi' }[m.sys.k] || '{0}', m.sys.n))}</p>` : `<p data-k="m${m.n}"><b style="--c:${INK[m.c % 20]}">${esc(m.nm)}</b>${esc(m.t)}</p>`)).join('')}</div>
+  return `<aside class="chat panel" data-k="chat"><h2>${T('Czat')}</h2><div class="msgs" id="msgs">${S.chat.map((m) => (m.sys ? `<p class="sys" data-k="m${m.n}">${esc(typeof m.sys === 'string' ? m.sys : T({ join: '{0} dołącza', back: '{0} wraca z innego urządzenia', kick: '{0} wylatuje z pokoju', left: '{0} wychodzi', miss: '{0}: pominięte' }[m.sys.k] || '{0}', m.sys.n))}</p>` : `<p data-k="m${m.n}"><b style="--c:${INK[m.c % 20]}">${esc(m.nm)}</b>${esc(m.t)}</p>`)).join('')}</div>
     <div class="emo">${EMO.map((e) => `<button data-emo="${e}" aria-label="Reakcja ${e}">${e}</button>`).join('')}</div>
     <form data-form="czat"><input id="czat" maxlength="200" autocomplete="off" placeholder="${T('Napisz coś')}" aria-label="${T('Wiadomość')}"><button class="btn">${T('Wyślij')}</button></form></aside>`;
 }
@@ -537,7 +541,7 @@ function now() {
   document.querySelectorAll('.qr').forEach(async (q) => {
     if (q.dataset.done === q.dataset.url) return;
     q.dataset.done = q.dataset.url;
-    const { default: qr } = await import('../vendor/qr.js?v=11');
+    const { default: qr } = await import('../vendor/qr.js?v=13');
     const c = qr(0, 'M'); c.addData(q.dataset.url); c.make();
     q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   });
@@ -602,6 +606,7 @@ function start() { const n = ui.next; ui.t0 = Date.now(); enter(n.code, n.create
 
 const DO = {
   home, kanal: () => channel(),
+  full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast(T('Pełny ekran jest tu zablokowany.'))),
   nowy: () => { room?.shut?.(); room = null; ui.next = { step: 1, create: {}, code: G.newCode() }; ui.view = 'nowy'; render(); scrollTo(0, 0); },
   krok: () => { ui.next.step = 1; render(); },
   dolacz: () => { ui.view = 'dolacz'; ui.focus = '#kod'; render(); scrollTo(0, 0); },
@@ -720,6 +725,7 @@ addEventListener('pagehide', () => room?.bye?.());
 addEventListener('pageshow', (e) => { if (e.persisted) room?.back?.(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ui.view !== 'dom') stayAwake(); });
 addEventListener('resize', drawSoon);
+document.addEventListener('fullscreenchange', () => { render(); drawSoon(); });
 root.addEventListener('error', (e) => { const av = e.target.dataset?.av; if (av) { noAv.add(av); render(); } }, true);
 addEventListener('hashchange', () => { if (!IN_DISCORD) route(); });
 
@@ -740,7 +746,7 @@ async function channel() {
 purgeRooms();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
-  import('./discord.js?v=11').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+  import('./discord.js?v=13').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
     .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

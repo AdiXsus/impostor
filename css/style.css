@@ -80,6 +80,7 @@ input[type=checkbox] { appearance: none; flex: none; width: 56px; height: 32px; 
 .demo { margin-top: 6px; } .demo small { text-align: center; margin-bottom: 8px; } .demo .card { min-height: 0; padding: 18px; gap: 8px; } .demo .card i { font-size: 34px; } .demo .card strong { font-size: 25px; }
 
 .sticky { position: sticky; bottom: 0; padding: 14px 18px calc(14px + env(safe-area-inset-bottom)); margin: 0 -18px; display: grid; gap: 10px; z-index: 2; background: linear-gradient(transparent, rgb(27 8 54 / .9) 24%, rgb(27 8 54 / .9) 72%, rgb(27 8 54 / .55)); } .sticky .link { justify-self: center; } .sticky .btn:not(.main):not(:disabled) { background: #4b2c6c; }
+.title .miss { display: table; margin: 10px auto 0; padding: 6px 14px; border-radius: 999px; background: var(--gold); color: #3a0d57; font-weight: 700; } .legend i { color: var(--dim); }
 .wait { text-align: center; font-weight: 600; color: var(--dim); padding: 6px 0; } .note { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 16px; margin-bottom: 14px; text-align: center; } .note.bad { background: #8a0d38; }
 .empty { text-align: center; display: grid; gap: 16px; justify-items: center; padding-top: 5vh; }
 
@@ -120,5 +121,16 @@ dl { display: grid; gap: 6px; width: 100%; max-width: 330px; } dl div { display:
   .with-chat .chat { position: sticky; top: 18px; margin-top: 0; } .with-chat .msgs { height: min(50vh, 440px); }
 }
 @media (min-width: 600px) { .sticky { background: rgb(27 8 54 / .88); border-radius: 22px; padding: 14px; margin: 0 -14px; } }
+.draw .sheet { width: min(100%, max(260px, (100dvh - 420px) * 4 / 3)); margin: 0 auto; }
+/* Rysowanie na szerokim ekranie: duża kartka po lewej, cała reszta w kolumnie obok. Nic niczego nie zasłania. */
+@media (min-width: 900px) {
+  .room.draw { --h: calc(100dvh - 90px); max-width: max(900px, min(1800px, var(--h) * 4 / 3 + 402px)); display: grid; grid-template-columns: minmax(0, 1fr) 340px; grid-template-rows: auto auto auto auto auto auto auto minmax(0, 1fr); column-gap: 26px; row-gap: 0; align-items: start; padding-bottom: 16px; height: 100dvh; min-height: 620px; }
+  .draw > .bar, .draw > .note { grid-column: 1 / -1; } .draw > .bar { grid-row: 1; } .draw > .note { grid-row: 2; } .draw > .note.bad { grid-row: 3; }
+  .draw > .stage { display: contents; } .draw .stage > *, .draw > .chat { grid-column: 2; margin: 0 0 14px; }
+  .draw .stage > .sheet { grid-column: 1; grid-row: 4 / 9; width: min(100%, var(--h) * 4 / 3); margin: 0 auto; }
+  .draw .title { grid-row: 4; padding: 0; } .draw .title h2 { font-size: 28px; } .draw .strip { grid-row: 5; } .draw .legend { grid-row: 6; }
+  .draw .sticky { grid-row: 7; position: static; padding: 0; background: none; }
+  .draw > .chat { grid-row: 8; position: static; margin-bottom: 0; height: 100%; grid-template-rows: auto minmax(0, 1fr) auto auto; } .draw .msgs { height: auto; min-height: 44px; }
+}
 @media (min-height: 860px) { .mid { padding-top: 5vh; } }
 @media (prefers-reduced-motion: reduce) { *, ::after { animation-duration: .01s !important; transition: none !important; } }

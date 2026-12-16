@@ -1,7 +1,7 @@
 // Silnik gry: czyste zasady, bez sieci i bez ekranu.
 // Stan trzyma prowadzący (przeglądarka jednego z graczy) i tylko on go zmienia.
 
-import { CATS, CUSTOM, catOf, parseCustom } from './words.js?v=11';
+import { CATS, CUSTOM, catOf, parseCustom } from './words.js?v=13';
 
 export const MIN = 3;
 export const MAX = 20;
@@ -212,6 +212,8 @@ function swapId(S, a, b) {
   const r = S.r;
   for (const k of ['order', 'ready', 'voted', 'gone']) r[k] = r[k].map(f);
   r.words.forEach((w) => { w.p = f(w.p); });
+  r.skips?.forEach((x) => { x.p = f(x.p); });
+  if (r.miss) r.miss = f(r.miss);
   if (r.accused) r.accused = f(r.accused);
   r.who[b] = r.who[a]; delete r.who[a];
   const fixVotes = (v) => Object.fromEntries(Object.entries(v).map(([x, y]) => [f(x), f(y)]));
@@ -262,9 +264,12 @@ function advance(S, now) {
 }
 
 function endTurn(S, now, word) {
-  const r = S.r;
-  if (S.phase === 'rysowanie') S.ink[r.idx] = cleanStrokes(word || []);
-  else r.words.push({ p: turnOf(r), w: word || null, lap: Math.floor(r.idx / r.order.length) });
+  const r = S.r, id = turnOf(r);
+  const empty = S.phase === 'rysowanie' ? !(S.ink[r.idx] = cleanStrokes(word || [])).length : !word;
+  // Kto nie zdążył albo został pominięty, jest podpisany, żeby nikt nie szukał jego podpowiedzi.
+  r.miss = empty && !r.gone.includes(id) && P(S, id) ? id : null;
+  if (r.miss) { (r.skips ||= []).push({ p: id, lap: r.lap }); say(S, { sys: { k: 'miss', n: P(S, id).name } }); }
+  if (S.phase !== 'rysowanie') r.words.push({ p: turnOf(r), w: word || null, lap: Math.floor(r.idx / r.order.length) });
   r.idx++;
   advance(S, now);
 }

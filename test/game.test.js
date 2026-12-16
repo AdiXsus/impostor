@@ -193,3 +193,14 @@ test('nick zmienia się razem z tym, jaki gracz ma na Discordzie', () => {
   G.join(S, { id: 'p1', name: 'Smerf', pub: 'k1' }, 2); assert.equal(S.ps[1].name, 'Smerf'); assert.equal(S.r.who.p1.name, 'Smerf'); assert.equal(S.ps.length, 3);
   G.join(S, { id: 'p2', name: 'Smerf', pub: 'k2' }, 3); assert.equal(S.ps[2].name, 'Smerf 2'); G.join(S, { id: 'p2', name: 'Smerf', pub: 'k2' }, 4); assert.equal(S.ps[2].name, 'Smerf 2');
 });
+
+test('kto nie zdąży, jest oznaczony jako pominięty', () => {
+  for (const kind of ['slowa', 'rysunek']) {
+    const S = room(3, { style: 'zdalnie', kind }); G.act(S, 'p0', { t: 'start' }, 1);
+    for (const p of S.ps) G.act(S, p.id, { t: 'gotowe' }, 2);
+    const a = S.r.order[0], b = S.r.order[1], go = (id, t) => G.act(S, id, kind === 'slowa' ? { t: 'slowo', v: 'coś', i: S.r.idx } : { t: 'rysunek', v: [[1, 1, 9, 9]], i: S.r.idx }, t);
+    const t = S.r.end; S.ps.forEach((p) => { p.seen = t; }); G.tick(S, t, () => null);
+    assert.equal(S.r.miss, a); assert.deepEqual(S.r.skips, [{ p: a, lap: 1 }]); assert.equal(S.chat.at(-1).sys.k, 'miss');
+    go(b, t + 1); assert.equal(S.r.miss, null); assert.equal(S.r.skips.length, 1);
+  }
+});
