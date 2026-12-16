@@ -181,3 +181,9 @@ test('wszystkie pliki mają ten sam numer wersji', () => {
     for (const m of t.matchAll(/(?:from |import\()'(\.[^']+\.js[^']*)'|(?:src|href)="((?:js|css)\/[^"]+)"/g)) assert.ok((m[1] || m[2]).endsWith('?v=' + v), f + ': ' + (m[1] || m[2]));
   }
 });
+
+test('awatar: przyjmujemy tylko poprawny adres z Discorda', () => {
+  const ok = '123456789012345678/a_0123456789abcdef0123456789abcdef';
+  const S = room(3); G.join(S, { id: 'x', name: 'X', pub: 'x', av: ok }, 1); assert.equal(S.ps[3].av, ok);
+  for (const av of ['"><script>', '../../x', '1/2', null, undefined, {}]) { G.join(S, { id: 'x', name: 'X', pub: 'x', av }, 2); assert.equal(S.ps[3].av, null); }
+});

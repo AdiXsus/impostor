@@ -1,10 +1,10 @@
-import { esc, morph } from './dom.js?v=8';
-import * as G from './game.js?v=8';
-import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=8';
-import { T, L, setLang } from './i18n.js?v=8';
-import { newIdentity, makeVault } from './net.js?v=8';
-import { Room, purgeRooms } from './room.js?v=8';
-import { INK, paint, Pen } from './canvas.js?v=8';
+import { esc, morph } from './dom.js?v=9';
+import * as G from './game.js?v=9';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=9';
+import { T, L, setLang } from './i18n.js?v=9';
+import { newIdentity, makeVault } from './net.js?v=9';
+import { Room, purgeRooms } from './room.js?v=9';
+import { INK, paint, Pen } from './canvas.js?v=9';
 
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -66,7 +66,7 @@ async function enter(code, create) {
   render();
   const me = await identity();
   const r = new Room({
-    code, me: me.id, vault: me.vault, pub: me.pub, name: prefs.name, brokers: brokers(), auto: D && G.cleanCfg({ ...prefs.cfg, lang: L(), safe: true }),
+    code, me: me.id, vault: me.vault, pub: me.pub, name: prefs.name, av: D ? prefs.av : null, brokers: brokers(), auto: D && G.cleanCfg({ ...prefs.cfg, lang: L(), safe: true }),
     onChange: () => { if (room === r) { onRoom(); render(); } },
     onEvent: (e) => { if (room === r) onEvent(e); },
   });
@@ -127,7 +127,11 @@ const person = (id) => {
   const p = room.S.ps.find((x) => x.id === id) || room.S.r?.who[id];
   return p || { name: T('Ktoś'), c: 19 };
 };
-const ava = (p, cls = '') => `<span class="ava ${cls}" style="--c:${INK[p.c % 20]}">${esc([...p.name][0]?.toUpperCase() || '?')}</span>`;
+const noAv = new Set(); // awatary, których nie udało się wczytać
+const ava = (p, cls = '') => {
+  const av = G.cleanAv(p.av);
+  return `<span class="ava ${cls} ${av && !noAv.has(av) ? 'img' : ''}" style="--c:${INK[p.c % 20]}">${esc([...p.name][0]?.toUpperCase() || '?')}${av && !noAv.has(av) ? `<img src="https://cdn.discordapp.com/avatars/${av}.webp?size=96" data-av="${av}" alt="" draggable="false">` : ''}</span>`;
+};
 const pl = (n, a, b, c) => (L() === 'en' ? T(n === 1 ? a : c) : n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c);
 const secs = (n) => (n === 0 ? 'bez limitu' : n < 120 ? `${n} s` : n % 60 ? `${Math.floor(n / 60)} min ${n % 60} s` : `${n / 60} min`);
 
@@ -283,7 +287,7 @@ function vNew() {
 }
 
 const vWho = () => `<main class="mid"><h2 class="ask">${T('Kim jesteś?')}</h2><div class="stack">
-  <div class="cats">${ui.people.map((n, i) => `<button class="cat" data-me="${esc(n)}">${ava({ name: n, c: i })}<span>${esc(n)}</span></button>`).join('')}</div>
+  <div class="cats">${ui.people.map((p, i) => `<button class="cat" data-me="${esc(p.name)}" data-i="${i}">${ava({ ...p, c: i })}<span>${esc(p.name)}</span></button>`).join('')}</div>
   <form class="stack" data-form="nick"><input id="nick" maxlength="16" value="" placeholder="${ui.people.length ? T('albo wpisz inny nick') : T('Twój nick')}" aria-label="${T('Twój nick')}"><button class="btn">${T('Wchodzę')}</button></form></div></main>`;
 
 const vName = () => `<main class="mid">${bar(ui.next.create ? T('Nowy pokój') : T('Pokój {0}', ui.next.code), 'home')}
@@ -530,7 +534,7 @@ function now() {
   document.querySelectorAll('.qr').forEach(async (q) => {
     if (q.dataset.done === q.dataset.url) return;
     q.dataset.done = q.dataset.url;
-    const { default: qr } = await import('../vendor/qr.js?v=8');
+    const { default: qr } = await import('../vendor/qr.js?v=9');
     const c = qr(0, 'M'); c.addData(q.dataset.url); c.make();
     q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   });
@@ -664,7 +668,7 @@ root.addEventListener('click', (e) => {
     render();
   } else if (d.set) setCfg({ [d.set]: JSON.parse(d.v) });
   else if (d.cat) { const c = cfgNow().cats; setCfg({ cats: c.includes(d.cat) ? c.filter((x) => x !== d.cat) : [...c, d.cat] }); if (d.cat === CUSTOM.id) ui.focus = '#custom'; }
-  else if (d.me) { prefs.name = d.me; savePrefs(); channel(); }
+  else if (d.me) { iAm(ui.people[+d.i]); channel(); }
   else if (d.vote) room.act({ t: 'glos', v: d.vote });
   else if (d.emo) room.emo(d.emo);
 });
@@ -688,7 +692,7 @@ root.addEventListener('submit', (e) => {
     prefs.name = n.slice(0, 16); savePrefs(); go({ code: c });
   }
   else if (!v) i.focus();
-  else if (f === 'nick') { prefs.name = v.slice(0, 16); savePrefs(); if (D) channel(); else start(); }
+  else if (f === 'nick') { iAm({ name: v.slice(0, 16) }); if (D) channel(); else start(); }
   else if (f === 'slowo') {
     if (room.card && !room.card.imp && G.leaks(v, room.card.word)) return toast(T('To zdradza hasło. Wymyśl coś innego.'));
     if (room.S.r.words.some((w) => G.norm(w.w) === G.norm(v) && w.w)) return toast(T('To słowo już padło.'));
@@ -714,18 +718,26 @@ addEventListener('pagehide', () => room?.bye?.());
 addEventListener('pageshow', (e) => { if (e.persisted) room?.back?.(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ui.view !== 'dom') stayAwake(); });
 addEventListener('resize', drawSoon);
+root.addEventListener('error', (e) => { const av = e.target.dataset?.av; if (av) { noAv.add(av); render(); } }, true);
 addEventListener('hashchange', () => { if (!IN_DISCORD) route(); });
 
 function route() {
   const c = G.cleanCode(location.hash.slice(1));
   if (c.length === 5) { if (room?.code !== c) go({ code: c }); } else if (ui.view !== 'dom' && ui.view === 'pokoj') home(); else render();
 }
+/** Zapamiętuje, kim jest gracz. Własny nick (bez id) oznacza grę bez awatara. */
+function iAm({ id = null, name, av = null }) { Object.assign(prefs, { name, av, did: id, own: !id }); savePrefs(); }
+
 /** Wejście do pokoju kanału. Za pierwszym razem pytamy, kim jesteś. */
 async function channel() {
+  ui.people = await D.people();
   if (!prefs.name) {
-    ui.people = await D.people();
     if (ui.people.length !== 1) { ui.view = 'kto'; return render(); }
-    [prefs.name] = ui.people; savePrefs();
+    iAm(ui.people[0]);
+  } else if (!prefs.own) {
+    // Awatar mógł się zmienić od ostatniego razu.
+    const p = ui.people.find((x) => x.id === prefs.did) || ui.people.find((x) => x.name === prefs.name);
+    if (p) iAm({ ...p, name: prefs.name });
   }
   go({ code: D.code });
 }
@@ -733,7 +745,7 @@ async function channel() {
 purgeRooms();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
-  import('./discord.js?v=8').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+  import('./discord.js?v=9').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
     .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

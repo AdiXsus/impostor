@@ -1,7 +1,7 @@
 // Silnik gry: czyste zasady, bez sieci i bez ekranu.
 // Stan trzyma prowadzący (przeglądarka jednego z graczy) i tylko on go zmienia.
 
-import { CATS, CUSTOM, catOf, parseCustom } from './words.js?v=8';
+import { CATS, CUSTOM, catOf, parseCustom } from './words.js?v=9';
 
 export const MIN = 3;
 export const MAX = 20;
@@ -168,8 +168,11 @@ export const turnOf = (r) => r.order[r.idx % r.order.length];
 const say = (S, o) => { S.chat.push({ n: ++S.cn, ...o }); if (S.chat.length > 60) S.chat.splice(0, S.chat.length - 60); };
 const cleanText = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
+/** Awatar z Discorda: „id/skrót”. Wszystko inne odrzucamy. */
+export const cleanAv = (x) => (/^\d{15,22}\/(a_)?[0-9a-f]{32}$/.test(x) ? x : null);
+
 /** Zwraca null, gdy gracz wszedł (albo wrócił), lub powód odmowy. */
-export function join(S, { id, name, pub, safe }, now) {
+export function join(S, { id, name, pub, safe, av }, now) {
   if (S.ban.includes(id)) return 'ban';
   if (safe && !S.cfg.safe) S.cfg = cleanCfg({ safe: true }, S.cfg);
   name = cleanText(name, 16) || 'Player';
@@ -180,7 +183,8 @@ export function join(S, { id, name, pub, safe }, now) {
     if (ghost) { swapId(S, ghost.id, id); p = P(S, id); p.ack = 0; say(S, { sys: { k: 'back', n: p.name } }); }
   }
   if (p) {
-    p.pub = pub; p.seen = now;
+    p.pub = pub; p.seen = now; p.av = cleanAv(av);
+    if (S.r?.who[id]) S.r.who[id].av = p.av;
     if (!p.on) p.on = true;
     if (S.phase === 'lobby' && p.name !== name) p.name = uniq(S, name, id);
     return null;
@@ -188,7 +192,7 @@ export function join(S, { id, name, pub, safe }, now) {
   if (S.ps.length >= MAX) return 'pelny';
   const taken = new Set(S.ps.map((x) => x.c));
   let c = 0; while (taken.has(c)) c++;
-  S.ps.push({ id, name: uniq(S, name, id), pub, c, on: true, seen: now, score: 0, ack: 0 });
+  S.ps.push({ id, name: uniq(S, name, id), av: cleanAv(av), pub, c, on: true, seen: now, score: 0, ack: 0 });
   say(S, { sys: { k: 'join', n: P(S, id).name } });
   return null;
 }
@@ -231,7 +235,7 @@ function startRound(S, now) {
   S.r = {
     id: `${S.nr}-${rnd(1e6)}`, order: d.order, idx: 0, lap: 1, note: null,
     k: S.cfg.chaos ? null : d.imps.length,
-    who: Object.fromEntries(d.order.map((id) => [id, { name: P(S, id).name, c: P(S, id).c }])),
+    who: Object.fromEntries(d.order.map((id) => [id, { name: P(S, id).name, c: P(S, id).c, av: P(S, id).av }])),
     ready: [], voted: [], gone: [], words: [], accused: null, end: 0, out: null,
   };
   phase(S, 'karty', now, S.cfg.style === 'zdalnie' ? 45 : 0);

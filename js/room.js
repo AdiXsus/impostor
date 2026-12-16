@@ -1,7 +1,7 @@
 // Pokój online: kto prowadzi, kto wraca, co zrobić, gdy prowadzący zniknie.
 
-import { openChannel } from './net.js?v=8';
-import * as G from './game.js?v=8';
+import { openChannel } from './net.js?v=9';
+import * as G from './game.js?v=9';
 
 const HB = 3000;
 const key = (code) => `ks:pokoj2:${code}`;
@@ -31,9 +31,9 @@ const better = (a, b) => a.e !== b.e ? a.e > b.e : a.r !== b.r ? a.r > b.r : a.h
 
 export class Room {
   /** status: laczenie | szukam | pusto | gra | odmowa */
-  constructor({ code, me, vault, pub, name, brokers, auto, onChange, onEvent }) {
+  constructor({ code, me, vault, pub, name, av, brokers, auto, onChange, onEvent }) {
     // auto: ustawienia dla pokoju kanału na Discordzie. Gdy nikogo nie ma, otwieramy go bez pytania.
-    Object.assign(this, { code, me, vault, pub, name, brokers, auto, onChange, onEvent });
+    Object.assign(this, { code, me, vault, pub, name, av, brokers, auto, onChange, onEvent });
     this.patience = auto ? 2500 + Math.random() * 2500 : 5000;
     this.status = 'laczenie';
     this.S = null; this.hosting = false;
@@ -74,7 +74,7 @@ export class Room {
 
   hello() {
     this.lastHello = Date.now();
-    this.ch?.send('g', { t: 'join', p: { name: this.name, pub: this.pub, safe: !!this.auto } });
+    this.ch?.send('g', { t: 'join', p: { name: this.name, pub: this.pub, safe: !!this.auto, av: this.av } });
   }
 
   /* ---------------------------------------------------- prowadzenie */
@@ -90,7 +90,7 @@ export class Room {
     S.ps.forEach((p) => { if (p.on) p.seen = now; else p.seen = Math.min(p.seen, now); });
     this.S = S; this.hosting = true; this.status = 'gra'; this.off = 0; this.byeAt = 0; this.full = null;
     this.ink = S.ink || (S.ink = []);
-    G.join(S, { id: this.me, name: this.name, pub: this.pub, safe: !!this.auto }, now);
+    G.join(S, { id: this.me, name: this.name, pub: this.pub, safe: !!this.auto, av: this.av }, now);
     const q = this.queue; this.queue = [];
     q.forEach((x) => G.act(S, this.me, x.a, now));
     this.changed();
@@ -298,11 +298,11 @@ export class Room {
     const S = this.S;
     const p = S.ps.find((x) => x.id === m.f);
     if (m.t === 'join') {
-      const was = p?.on, name = p?.name, pub = p?.pub, safe = S.cfg.safe;
+      const was = p?.on, name = p?.name, pub = p?.pub, av = p?.av, safe = S.cfg.safe;
       const no = G.join(S, { id: m.f, ...m.p }, now);
       if (no) { this.ch.send('d', { t: 'nie', to: m.f, why: no }); return; }
       const q = S.ps.find((x) => x.id === m.f);
-      if (!was || name !== q.name || pub !== q.pub || safe !== S.cfg.safe) this.changed(); else this.push();
+      if (!was || name !== q.name || pub !== q.pub || av !== q.av || safe !== S.cfg.safe) this.changed(); else this.push();
       this.sendCard(m.f);
       return;
     }
