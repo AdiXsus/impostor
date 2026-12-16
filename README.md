@@ -47,7 +47,7 @@ Gra nie loguje graczy przez Discorda i nie potrzebuje bota ani żadnego sekretu.
 - Testy zasad gry: `npm test` (Node 22 lub nowszy).
 - Uruchomienie u siebie: dowolny serwer plików, np. `npx serve`.
 
-Po większej zmianie plików podbij numer `CACHE` w `sw.js`.
+**Przed każdą publikacją uruchom `node wersja.mjs`.** Podbija numer wersji w adresach plików. Bez tego Discord przez kilka godzin może podawać stare pliki razem z nowymi.
 
 ## Cudze rzeczy
 

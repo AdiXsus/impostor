@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import * as G from '../js/game.js';
 import { WORDS } from '../js/words.js';
 import { missing, setLang, T } from '../js/i18n.js';
@@ -171,4 +171,13 @@ test('pokój z graczem z Discorda nie ma kategorii 18+ i nie da się jej włącz
   G.act(S, 'p0', { t: 'cfg', v: { cats: ['spicy', 'sport'], safe: false } }, 2);
   assert.deepEqual(S.cfg.cats, ['sport']); assert.equal(S.cfg.safe, true);
   assert.ok(G.cleanCfg({ cats: ['spicy'] }).cats.includes('spicy'));
+});
+
+test('wszystkie pliki mają ten sam numer wersji', () => {
+  const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+  const v = read('sw.js').match(/'impostor-(\d+)'/)[1];
+  for (const f of ['index.html', 'privacy-policy.html', 'terms-of-service.html', ...readdirSync(new URL('../js', import.meta.url)).map((x) => 'js/' + x)]) {
+    const t = read(f);
+    for (const m of t.matchAll(/(?:from |import\()'(\.[^']+\.js[^']*)'|(?:src|href)="((?:js|css)\/[^"]+)"/g)) assert.ok((m[1] || m[2]).endsWith('?v=' + v), f + ': ' + (m[1] || m[2]));
+  }
 });

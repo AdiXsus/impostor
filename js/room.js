@@ -1,7 +1,7 @@
 // Pokój online: kto prowadzi, kto wraca, co zrobić, gdy prowadzący zniknie.
 
-import { openChannel } from './net.js';
-import * as G from './game.js';
+import { openChannel } from './net.js?v=8';
+import * as G from './game.js?v=8';
 
 const HB = 3000;
 const key = (code) => `ks:pokoj2:${code}`;

@@ -1,10 +1,10 @@
-import { esc, morph } from './dom.js';
-import * as G from './game.js';
-import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js';
-import { T, L, setLang } from './i18n.js';
-import { newIdentity, makeVault } from './net.js';
-import { Room, purgeRooms } from './room.js';
-import { INK, paint, Pen } from './canvas.js';
+import { esc, morph } from './dom.js?v=8';
+import * as G from './game.js?v=8';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=8';
+import { T, L, setLang } from './i18n.js?v=8';
+import { newIdentity, makeVault } from './net.js?v=8';
+import { Room, purgeRooms } from './room.js?v=8';
+import { INK, paint, Pen } from './canvas.js?v=8';
 
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -530,7 +530,7 @@ function now() {
   document.querySelectorAll('.qr').forEach(async (q) => {
     if (q.dataset.done === q.dataset.url) return;
     q.dataset.done = q.dataset.url;
-    const { default: qr } = await import('../vendor/qr.js');
+    const { default: qr } = await import('../vendor/qr.js?v=8');
     const c = qr(0, 'M'); c.addData(q.dataset.url); c.make();
     q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   });
@@ -733,7 +733,7 @@ async function channel() {
 purgeRooms();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
-  import('./discord.js').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+  import('./discord.js?v=8').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
     .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
