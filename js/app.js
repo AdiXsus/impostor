@@ -499,10 +499,11 @@ function dialog() {
   return `<div class="veil" data-k="dlg"><div class="dlg" role="dialog" aria-modal="true" data-k="d-${d.k}">${body()}</div></div>`;
 }
 
-let raf = 0;
-function render() { if (!raf) raf = requestAnimationFrame(now); }
+// Schowana karta nie dostaje klatek, więc po chwili rysujemy i bez nich.
+let raf = 0, late = 0;
+function render() { if (!raf) { raf = requestAnimationFrame(now); late = setTimeout(now, 250); } }
 function now() {
-  raf = 0;
+  cancelAnimationFrame(raf); clearTimeout(late); raf = 0;
   const msgs = $('#msgs'), stick = !msgs || msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
   const v = { dom: vHome, nick: vName, dolacz: vJoin, nowy: vNew, zasady: vRules, pokoj: vRoom, lokalnie: vLocal }[ui.view]();
   morph(root, `<div class="view" data-k="${ui.view}">${v}</div>${dialog()}<div class="toast" role="status" data-k="toast">${esc(ui.toast)}</div>`);
@@ -694,4 +695,4 @@ function route() {
   if (c.length === 5) { if (room?.code !== c) go({ code: c }); } else if (ui.view !== 'dom' && ui.view === 'pokoj') home(); else render();
 }
 route();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
