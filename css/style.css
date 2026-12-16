@@ -82,6 +82,7 @@ input[type=checkbox] { appearance: none; flex: none; width: 56px; height: 32px; 
 .sticky { position: sticky; bottom: 0; padding: 14px 18px calc(14px + env(safe-area-inset-bottom)); margin: 0 -18px; display: grid; gap: 10px; z-index: 2; background: linear-gradient(transparent, rgb(27 8 54 / .9) 24%, rgb(27 8 54 / .9) 72%, rgb(27 8 54 / .55)); } .sticky .link { justify-self: center; } .sticky .btn:not(.main):not(:disabled) { background: #4b2c6c; }
 .title .miss { display: table; margin: 10px auto 0; padding: 6px 14px; border-radius: 999px; background: var(--gold); color: #3a0d57; font-weight: 700; } .legend i { color: var(--dim); }
 .wait { text-align: center; font-weight: 600; color: var(--dim); padding: 6px 0; } .note { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 11px 16px; margin-bottom: 14px; text-align: center; } .note.bad { background: #8a0d38; }
+.drum .ball { animation: drum .09s linear infinite alternate; } @keyframes drum { from { transform: translateX(-2px) rotate(-1deg); } to { transform: translateX(2px) rotate(1deg); } } @media (prefers-reduced-motion: reduce) { .drum .ball { animation: none; } }
 .empty { text-align: center; display: grid; gap: 16px; justify-items: center; padding-top: 5vh; }
 
 /* karta */

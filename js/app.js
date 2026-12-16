@@ -1,10 +1,11 @@
-import { esc, morph } from './dom.js?v=13';
-import * as G from './game.js?v=13';
-import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=13';
-import { T, L, setLang } from './i18n.js?v=13';
-import { newIdentity, makeVault } from './net.js?v=13';
-import { Room, purgeRooms } from './room.js?v=13';
-import { INK, paint, Pen } from './canvas.js?v=13';
+import { esc, morph } from './dom.js?v=14';
+import * as G from './game.js?v=14';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=14';
+import { T, L, setLang } from './i18n.js?v=14';
+import { newIdentity, makeVault } from './net.js?v=14';
+import { Room, purgeRooms } from './room.js?v=14';
+import { INK, paint, Pen } from './canvas.js?v=14';
+import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=14';
 
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -25,6 +26,8 @@ const prefs = { name: was.name || '', cfg: {}, names: was.names || [], lcfg: {},
 const savePrefs = () => mem.set('prefs2', prefs);
 
 const ui = { view: 'dom', on: false, word: '', toast: '', dlg: null, qr: false, sets: false, chatSeen: 0 };
+let loud = mem.get('dzwiek', true); // dźwięki włącza i wycisza każdy u siebie
+setSound(loud);
 let room = null;
 let local = mem.get('lokalnie2', null);
 if (local?.cfg && !local.cfg.lang) local = null;
@@ -60,7 +63,7 @@ const brokers = () => { if (D) return D.brokers; const b = new URLSearchParams(l
 async function enter(code, create) {
   if (!crypto?.subtle) return toast(T('Gra online wymaga adresu https.'));
   room?.shut();
-  ui.view = 'pokoj'; ui.on = false; ui.qr = false; ui.sets = false; ui.word = '';
+  ui.view = 'pokoj'; ui.on = false; ui.qr = false; ui.sets = false; ui.word = ''; ui.drum = 0; heard = null;
   room = { code, status: 'laczenie', S: null, links: 0 };
   history.replaceState(null, '', location.pathname + location.search + '#' + code);
   render();
@@ -89,10 +92,22 @@ function home() {
   document.title = TITLE; render();
 }
 
+let heard = null, drumT = 0;
+/** Gra to, co się właśnie wydarzyło. Przy odsłonięciu ekran czeka na koniec werbla, u wszystkich tak samo. */
+function listen(S) {
+  const s = snap(S, room.me), old = heard;
+  heard = s;
+  for (const [id, at] of cues(old, s)) sfx(id, { at });
+  if (drums(old, s)) drum();
+}
+function drum() { ui.drum = Date.now() + DRUM * 1000; clearTimeout(drumT); drumT = setTimeout(render, DRUM * 1000 + 20); }
+const vDrum = () => `<div class="stage" data-k="drum"><div class="empty drum">${BALL}<h2>${T('Odsłaniamy karty…')}</h2></div></div>`;
+
 let lastKey = '', pen = null;
 function onRoom() {
   const S = room.S;
   if (!S) return;
+  listen(S);
   const r = S.r;
   const key = S.phase + (r?.id || '') + (r && ['kolejka', 'rysowanie'].includes(S.phase) ? r.idx : '');
   if (key === lastKey) return;
@@ -142,6 +157,8 @@ const FULL = document.fullscreenEnabled && matchMedia('(hover: hover) and (min-w
 const bar = (title, back, extra = '') => `<header class="bar">
   <button class="icon" data-do="${back}" aria-label="${T('Wróć')}"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
   <h1>${title}</h1>${extra || '<span class="icon"></span>'}</header>`;
+
+const soundBtn = () => `<button class="icon" data-do="dzwiek" aria-label="${loud ? T('Wycisz dźwięki') : T('Włącz dźwięki')}"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z${loud ? 'M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11' : 'M16 9.5l5 5M21 9.5l-5 5'}"/></svg></button>`;
 
 const tile = (attr, emo, title, desc, cls = '') => `<button class="menu ${cls}" ${attr}><span><b>${title}</b><small>${desc}</small></span><i aria-hidden="true">${emo}</i></button>`;
 
@@ -328,12 +345,13 @@ function vRoom() {
   }
   const boss = S.boss === room.me;
   const inR = S.r?.order.includes(room.me);
+  const wait = Date.now() < ui.drum && ['wynik', 'ostatnia'].includes(S.phase);
   const body = { lobby: vLobby, karty: vCards, kolejka: vTurns, rysowanie: vDraw, rozmowa: vTalk, glosowanie: vVote, ostatnia: vLast, wynik: vResult }[S.phase](S, boss, inR);
   const chat = S.cfg.style === 'zdalnie' && S.phase !== 'karty';
-  return `<main class="room ${chat ? 'with-chat' : ''} ${S.phase === 'rysowanie' ? 'draw' : ''}">${bar(T('Pokój {0}', room.code), 'ask-leave', `${FULL ? `<button class="icon" data-do="full" aria-label="${document.fullscreenElement ? T('Zamknij pełny ekran') : T('Pełny ekran')}"><svg viewBox="0 0 24 24"><path d="${document.fullscreenElement ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}"/></svg></button>` : ''}<button class="icon" data-do="invite" aria-label="${T('Zaproś')}"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c.6-4 3.4-6 7-6s6.4 2 7 6M19 7v6M16 10h6"/></svg></button>`)}
+  return `<main class="room ${chat ? 'with-chat' : ''} ${S.phase === 'rysowanie' ? 'draw' : ''}">${bar(T('Pokój {0}', room.code), 'ask-leave', `${soundBtn()}${FULL ? `<button class="icon" data-do="full" aria-label="${document.fullscreenElement ? T('Zamknij pełny ekran') : T('Pełny ekran')}"><svg viewBox="0 0 24 24"><path d="${document.fullscreenElement ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}"/></svg></button>` : ''}<button class="icon" data-do="invite" aria-label="${T('Zaproś')}"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c.6-4 3.4-6 7-6s6.4 2 7 6M19 7v6M16 10h6"/></svg></button>`)}
     ${room.links ? '' : `<p class="note bad" data-k="net">${T('Brak połączenia. Łączę ponownie…')}</p>`}
     ${S.r && !inR && S.phase !== 'wynik' ? `<p class="note" data-k="spec">${T('Ta runda już trwa. Wchodzisz od następnej.')}</p>` : ''}
-    <div class="stage" data-k="stage-${S.phase}">${body}</div>${chat ? vChat(S) : ''}</main>`;
+    ${wait ? vDrum() : `<div class="stage" data-k="stage-${S.phase}">${body}</div>`}${chat ? vChat(S) : ''}</main>`;
 }
 
 const people = (S, boss) => `<ul class="people">${S.ps.map((p) => `<li data-k="${p.id}" class="${p.on ? '' : 'gone'}">${ava(p)}<span><b>${esc(p.name)}</b>
@@ -492,19 +510,20 @@ function vLocal() {
   }
   if (L.ph === 'podaj') {
     const i = L.i, c = G.cardFor(L.cfg, L.d, i);
-    return `<main>${bar(T('Karta {0} z {1}', i + 1, n), 'l-stop')}<div class="stage" data-k="pass${i}"><div class="title"><h2>${lname(i)}</h2><p>${T('Weź telefon i sprawdź kartę tak, żeby nikt nie widział')}</p></div>${card(c, ui.on, lraw)}
+    return `<main>${bar(T('Karta {0} z {1}', i + 1, n), 'l-stop', soundBtn())}<div class="stage" data-k="pass${i}"><div class="title"><h2>${lname(i)}</h2><p>${T('Weź telefon i sprawdź kartę tak, żeby nikt nie widział')}</p></div>${card(c, ui.on, lraw)}
       <div class="sticky"><button class="btn main" data-do="l-next" ${ui.seen === L.id + i ? '' : 'disabled'}>${ui.seen !== L.id + i ? T('Najpierw sprawdź kartę') : i + 1 < n ? T('Dalej: {0}', lname(i + 1)) : T('Wszyscy znają karty')}</button></div></div></main>`;
   }
   const k = L.cfg.see.other ? T('Ktoś może mieć inne hasło niż reszta') : L.cfg.chaos ? T('Impostorów może być zero, kilku albo wszyscy') : T('{0} {1} na {2} {3}', L.d.imps.length, pl(L.d.imps.length, 'impostor', 'impostorów', 'impostorów'), n, pl(n, 'osobę', 'osoby', 'osób'));
   if (L.ph === 'gra') {
-    return `<main>${bar(T('Gramy'), 'l-stop')}<div class="stage" data-k="play"><div class="title"><h2>${T('Zaczyna {0}', lname(L.d.order[0]))}</h2><p>${k}</p></div>
+    return `<main>${bar(T('Gramy'), 'l-stop', soundBtn())}<div class="stage" data-k="play"><div class="title"><h2>${T('Zaczyna {0}', lname(L.d.order[0]))}</h2><p>${k}</p></div>
       <p class="center">${T('Każdy mówi jedno słowo związane z hasłem. Po kolejce wskazujecie impostora albo gracie dalej.')}</p>
       ${L.end ? `<div class="timer big" data-k="timer" data-end="${L.end}" data-len="${L.cfg.disc}"><i></i><span></span></div>` : ''}
       <section><div class="head"><h2>${T('Przypomnij kartę')}</h2></div><div class="peek">${L.names.map((_, i) => `<button class="btn sm" data-do="l-peek" data-i="${i}">${lname(i)}</button>`).join('')}</div></section>
       <div class="sticky"><button class="btn main" data-do="l-reveal">${T('Pokaż impostora')}</button></div></div></main>`;
   }
+  if (Date.now() < ui.drum) return `<main>${bar(T('Wynik'), 'l-stop')}${vDrum()}</main>`;
   const d = L.d, fakes = d.fake ? [...new Set(Object.values(d.fake))] : [];
-  return `<main>${bar(T('Wynik'), 'l-stop')}<div class="stage" data-k="end"><div class="title end"><i>${d.imps.length === 0 ? '😇' : d.imps.length === n ? '🤯' : '👀'}</i><h2>${d.imps.length === 0 ? T('Nie było impostora!') : d.imps.length === n ? T('Wszyscy byli impostorami!') : d.imps.length === 1 ? T('{0} to impostor!', lname(d.imps[0])) : T('Impostorzy na scenę!')}</h2></div>
+  return `<main>${bar(T('Wynik'), 'l-stop', soundBtn())}<div class="stage" data-k="end"><div class="title end"><i>${d.imps.length === 0 ? '😇' : d.imps.length === n ? '🤯' : '👀'}</i><h2>${d.imps.length === 0 ? T('Nie było impostora!') : d.imps.length === n ? T('Wszyscy byli impostorami!') : d.imps.length === 1 ? T('{0} to impostor!', lname(d.imps[0])) : T('Impostorzy na scenę!')}</h2></div>
     <div class="reveal"><div><small>${T('Hasło')}</small><b>${esc(d.word)}</b>${fakes.length ? `<small>${fakes.length > 1 ? T('Inne hasła') : T('Hasło impostora')}: ${esc(fakes.join(', '))}</small>` : ''}</div>${d.imps.length > 1 ? `<div><small>${T('Impostorzy')}</small><div class="who">${d.imps.map((i) => `<span>${lname(i)}</span>`).join('')}</div></div>` : ''}</div>
     <div class="sticky"><div class="two"><button class="btn" data-do="l-setup">${T('Ustawienia')}</button><button class="btn main" data-do="l-start">${T('Następna runda')}</button></div></div></div></main>`;
 }
@@ -541,7 +560,7 @@ function now() {
   document.querySelectorAll('.qr').forEach(async (q) => {
     if (q.dataset.done === q.dataset.url) return;
     q.dataset.done = q.dataset.url;
-    const { default: qr } = await import('../vendor/qr.js?v=13');
+    const { default: qr } = await import('../vendor/qr.js?v=14');
     const c = qr(0, 'M'); c.addData(q.dataset.url); c.make();
     q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   });
@@ -576,6 +595,19 @@ function drawSoon() {
   });
 }
 
+// Ostatnie 5 sekund: bicie serca. Najgłośniej u tego, na kogo wszyscy czekają.
+let beaten = '';
+function beat(end, s, S) {
+  const k = `${end}:${s}`;
+  if (s < 1 || s > 5 || k === beaten) return;
+  beaten = k;
+  if (ui.view !== 'pokoj') return sfx('time', { arg: s, vol: 0.7 });
+  if (!S?.r || S.phase === 'karty') return;
+  const turn = ['kolejka', 'rysowanie'].includes(S.phase) ? G.turnOf(S.r) : S.phase === 'ostatnia' ? S.r.accused : null;
+  const voted = S.phase === 'glosowanie' && S.r.voted.includes(room.me);
+  sfx('time', { arg: s, vol: turn === room.me ? 1 : turn || voted ? 0.4 : 0.7 });
+}
+
 function clock() {
   document.querySelectorAll('.timer').forEach((el) => {
     const off = ui.view === 'pokoj' ? room.off : 0;
@@ -586,6 +618,7 @@ function clock() {
     $('span', el).textContent = s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : s;
     $('i', el).style.transform = `scaleX(${Math.min(1, left / len)})`;
     el.classList.toggle('low', left <= 8);
+    beat(el.dataset.end, s, S);
   });
 }
 setInterval(() => { clock(); if (ui.view === 'pokoj' && room && room.status !== 'gra') render(); }, 250);
@@ -605,6 +638,7 @@ function go(next) { ui.next = next; ui.t0 = Date.now(); ui.dlg = null; if (prefs
 function start() { const n = ui.next; ui.t0 = Date.now(); enter(n.code, n.create); }
 
 const DO = {
+  dzwiek: () => { loud = !loud; mem.set('dzwiek', loud); setSound(loud); render(); if (loud) setTimeout(() => sfx('word'), 120); },
   home, kanal: () => channel(),
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast(T('Pełny ekran jest tu zablokowany.'))),
   nowy: () => { room?.shut?.(); room = null; ui.next = { step: 1, create: {}, code: G.newCode() }; ui.view = 'nowy'; render(); scrollTo(0, 0); },
@@ -642,7 +676,7 @@ const DO = {
   'add-name': () => { keys(); local.names.push(''); local.keys.push(Math.max(...local.keys) + 1); saveLocal(); ui.focus = `[data-name="${local.names.length - 1}"]`; render(); },
   'del-name': (el) => { keys(); const i = +el.dataset.i; local.names.splice(i, 1); local.keys.splice(i, 1); saveNames(); render(); },
   'l-start': () => {
-    saveNames();
+    saveNames(); sfx('start');
     const d = G.deal(local.cfg, local.names.map((_, i) => i), local.used);
     if (!d) return;
     Object.assign(local, { d, i: 0, ph: 'podaj', id: String(Date.now()), end: 0 });
@@ -654,7 +688,7 @@ const DO = {
     saveLocal(); render(); scrollTo(0, 0);
   },
   'l-peek': (el) => { ui.on = false; ui.dlg = { k: 'peek', i: +el.dataset.i }; render(); },
-  'l-reveal': () => { local.ph = 'wynik'; saveLocal(); render(); },
+  'l-reveal': () => { local.ph = 'wynik'; sfx('reveal'); drum(); saveLocal(); render(); },
   'l-setup': () => { local.ph = 'sklad'; saveLocal(); render(); },
   'l-stop': () => { local.ph = 'sklad'; saveLocal(); render(); },
 };
@@ -714,13 +748,15 @@ const seen = () => { ui.seen = ui.view === 'lokalnie' ? local.id + local.i : roo
 root.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('[data-hold]')) return;
   held = Date.now(); wasOn = ui.on; ui.on = true; seen(); render();
+  if (!wasOn) sfx('flip');
 });
 addEventListener('pointerup', () => { if (!held) return; const long = Date.now() - held > 350; held = 0; fromPointer = Date.now(); ui.on = long ? false : !wasOn; render(); });
 addEventListener('pointercancel', () => { if (held) { held = 0; ui.on = false; render(); } });
 root.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
-root.addEventListener('click', (e) => { if (e.target.closest('[data-hold]') && Date.now() - fromPointer > 600) { ui.on = !ui.on; seen(); render(); } });
+root.addEventListener('click', (e) => { if (e.target.closest('[data-hold]') && Date.now() - fromPointer > 600) { ui.on = !ui.on; if (ui.on) sfx('flip'); seen(); render(); } });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && ui.dlg) DO.close(); });
 
+for (const t of ['pointerdown', 'pointerup', 'keydown', 'touchend']) addEventListener(t, wake, { capture: true, passive: true });
 addEventListener('pagehide', () => room?.bye?.());
 addEventListener('pageshow', (e) => { if (e.persisted) room?.back?.(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && ui.view !== 'dom') stayAwake(); });
@@ -746,7 +782,7 @@ async function channel() {
 purgeRooms();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
-  import('./discord.js?v=13').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+  import('./discord.js?v=14').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
     .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

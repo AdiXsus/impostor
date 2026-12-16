@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import * as G from '../js/game.js';
 import { WORDS } from '../js/words.js';
 import { missing, setLang, T } from '../js/i18n.js';
+import { snap, cues } from '../js/sound.js';
 
 function room(n, cfg = {}) {
   const S = G.newRoom('ABCDE', 'p0', { ...G.DEFAULT_CFG, ...cfg }, 0);
@@ -203,4 +204,24 @@ test('kto nie zdąży, jest oznaczony jako pominięty', () => {
     assert.equal(S.r.miss, a); assert.deepEqual(S.r.skips, [{ p: a, lap: 1 }]); assert.equal(S.chat.at(-1).sys.k, 'miss');
     go(b, t + 1); assert.equal(S.r.miss, null); assert.equal(S.r.skips.length, 1);
   }
+});
+
+test('dźwięki grają przy właściwych zdarzeniach', () => {
+  const S = room(3, { style: 'zdalnie', kind: 'slowa', last: false }); let me = 'p1', old = snap(S, me);
+  const heard = () => { const s = snap(S, me), c = cues(old, s).map((x) => x[0]); old = s; return c; };
+  assert.deepEqual(cues(null, old), []); // samo wejście do pokoju nic nie gra
+  G.join(S, { id: 'p3', name: 'Nowy', pub: 'k3' }, 0); assert.deepEqual(heard(), ['join']);
+  G.act(S, 'p3', { t: 'wychodze' }, 0); assert.deepEqual(heard(), ['leave']);
+  G.act(S, 'p0', { t: 'czat', v: 'hej' }, 0); assert.deepEqual(heard(), ['chat']);
+  G.act(S, 'p1', { t: 'czat', v: 'moje' }, 0); assert.deepEqual(heard(), []);
+  G.act(S, 'p0', { t: 'start' }, 1); assert.deepEqual(heard(), ['start']);
+  me = S.r.order[1]; old = snap(S, me);
+  S.r.order.forEach((id) => G.act(S, id, { t: 'gotowe' }, 2)); assert.deepEqual(heard(), []);
+  G.act(S, S.r.order[0], { t: 'slowo', v: 'raz', i: 0 }, 3); assert.deepEqual(heard(), ['word', 'turn']);
+  G.act(S, 'p0', { t: 'dalej' }, 4); assert.deepEqual(heard(), ['skip']);
+  G.act(S, S.r.order[2], { t: 'slowo', v: 'trzy', i: 2 }, 5); assert.deepEqual(heard(), ['word', 'vote']);
+  const imp = S.sec.imps[0], ok = S.r.order.filter((x) => x !== imp);
+  G.act(S, ok[0], { t: 'glos', v: imp }, 6); assert.deepEqual(heard(), ['ballot']);
+  G.act(S, ok[1], { t: 'glos', v: imp }, 6); heard();
+  G.act(S, imp, { t: 'glos', v: ok[0] }, 6); assert.deepEqual(heard(), ['reveal', 'caught']);
 });
