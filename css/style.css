@@ -116,6 +116,6 @@ dl { display: grid; gap: 6px; width: 100%; max-width: 330px; } dl div { display:
   .with-chat { max-width: 1000px; display: grid; grid-template-columns: 1fr 360px; column-gap: 30px; align-items: start; } .with-chat > .bar, .with-chat > .note { grid-column: 1 / -1; }
   .with-chat .chat { position: sticky; top: 18px; margin-top: 0; } .with-chat .msgs { height: min(50vh, 440px); }
 }
-@media (min-width: 600px) { .sticky { background: rgb(27 8 54 / .88); border-radius: 22px; padding: 14px; margin: 0 -14px; bottom: 10px; } }
+@media (min-width: 600px) { .sticky { background: rgb(27 8 54 / .88); border-radius: 22px; padding: 14px; margin: 0 -14px; } }
 @media (min-height: 860px) { .mid { padding-top: 5vh; } }
 @media (prefers-reduced-motion: reduce) { *, ::after { animation-duration: .01s !important; transition: none !important; } }
