@@ -1,6 +1,6 @@
-# Kto ściemnia?
+# Impostor
 
-Gra w impostora po polsku, w przeglądarce. Wszyscy znają hasło, poza jedną osobą.
+Gra w impostora po polsku, w przeglądarce. Wszyscy znają hasło. Prawie wszyscy.
 
 **Graj: https://adixsus.github.io/impostor/**
 
@@ -8,9 +8,11 @@ Gra w impostora po polsku, w przeglądarce. Wszyscy znają hasło, poza jedną o
 
 - **Prywatne pokoje** na 3 do 20 osób: kod, link albo kod QR. Publicznych nie ma.
 - **Pokój się nie kończy.** Po odświeżeniu, zgubieniu zasięgu albo zmianie telefonu (ten sam nick) wracasz na swoje miejsce, z punktami. Ten sam link działa też następnego dnia.
-- **Sposoby gry:** obok siebie, na odległość (kolejka, czat, reakcje), rysowanie na wspólnej kartce, jeden telefon podawany z ręki do ręki (działa bez internetu).
-- **14 kategorii, 448 haseł** i własna lista haseł.
-- Liczba impostorów, podpowiedzi dla impostora, limity czasu, „niespodzianki” (czasem nikt nie ściemnia, czasem wszyscy), ostatnia szansa na zgadnięcie hasła, punktacja.
+- **Tryby:** obok siebie, na odległość (czat i reakcje), rysowanie na wspólnej kartce, jeden telefon podawany z ręki do ręki (działa bez internetu).
+- **Głosowanie po każdej kolejce:** wskazujecie impostora albo gracie dalej.
+- **30 kategorii, 877 haseł** i własna lista haseł.
+- **Specjalne przypadki:** losowa liczba impostorów, od zera do wszystkich.
+- **Co widzi impostor:** kategoria, skojarzenia, pierwsza litera, liczba liter, pozostali impostorzy albo inne hasło, o którym nie wie.
 - Bez konta i bez reklam.
 
 ## Jak to działa
@@ -24,7 +26,7 @@ Publiczne brokery są darmowe i nie dają gwarancji działania. Żeby podpiąć 
 ## Zmiany
 
 - Hasła i kategorie: `js/words.js`, jeden wiersz to `hasło|skojarzenie|skojarzenie`.
-- Kolory: początek `css/style.css`.
+- Kolory: początek `css/style.css`. Tło i kula: `img/`.
 - Testy zasad gry: `npm test` (Node 22 lub nowszy).
 - Uruchomienie u siebie: dowolny serwer plików, np. `npx serve`.
 
@@ -32,4 +34,4 @@ Po większej zmianie plików podbij numer `CACHE` w `sw.js`.
 
 ## Cudze rzeczy
 
-Krój pisma [Gabarito](https://github.com/naipefoundry/gabarito) (SIL OFL 1.1, `fonts/OFL.txt`), kody QR: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT).
+Krój pisma [Rubik](https://github.com/googlefonts/rubik) (SIL OFL 1.1, `fonts/OFL.txt`), kody QR: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT).

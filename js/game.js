@@ -5,26 +5,27 @@ import { CATS, CUSTOM, catById, parseCustom } from './words.js';
 
 export const MIN = 3;
 export const MAX = 20;
+export const MAX_LAPS = 10;
 export const OFFLINE_MS = 12000;
 
 export const DEFAULT_CFG = {
   style: 'zdalnie',      // blisko | zdalnie
   kind: 'slowa',         // slowa | rysunek
-  cats: CATS.map((c) => c.id),
+  cats: CATS.filter((c) => c.id !== 'spicy').map((c) => c.id),
   custom: '',
   imps: 0,               // 0 = dobierz do liczby graczy
-  chaos: false,
-  hints: 1,              // 0 nic, 1 kategoria, 2 +skojarzenie, 3 +dwa skojarzenia
-  laps: 2,
+  chaos: false,          // specjalne przypadki: impostorów może być od zera do wszystkich
+  rare: false,           // true = tylko w co którejś rundzie
+  see: { cat: true, assoc: 0, first: false, len: false, mates: false, other: false },
   turn: 30,
-  disc: 90,              // 0 = bez limitu
+  disc: 90,              // czas na rozmowę i głosowanie, 0 = bez limitu
   oneLine: false,
   last: true,            // złapany impostor może jeszcze zgadnąć hasło
 };
 
 const CHOICES = {
-  style: ['blisko', 'zdalnie'], kind: ['slowa', 'rysunek'], imps: [0, 1, 2, 3, 4, 5], hints: [0, 1, 2, 3],
-  laps: [1, 2, 3], turn: [15, 30, 45, 60, 90], disc: [0, 30, 60, 90, 120, 180, 300],
+  style: ['blisko', 'zdalnie'], kind: ['slowa', 'rysunek'], imps: [0, 1, 2, 3, 4, 5],
+  turn: [15, 30, 45, 60, 90], disc: [0, 30, 60, 90, 120, 180, 300],
 };
 
 export function cleanCfg(patch, base = DEFAULT_CFG) {
@@ -33,7 +34,10 @@ export function cleanCfg(patch, base = DEFAULT_CFG) {
     if (CHOICES[k]) { if (CHOICES[k].includes(v)) c[k] = v; }
     else if (k === 'cats' && Array.isArray(v)) c.cats = [...CATS.map((x) => x.id), CUSTOM.id].filter((id) => v.includes(id));
     else if (k === 'custom' && typeof v === 'string') c.custom = v.slice(0, 8000);
-    else if (['chaos', 'oneLine', 'last'].includes(k)) c[k] = !!v;
+    else if (k === 'see' && v && typeof v === 'object') {
+      c.see = { ...c.see };
+      for (const [x, y] of Object.entries(v)) if (x === 'assoc') { if ([0, 1, 2].includes(y)) c.see.assoc = y; } else if (x in DEFAULT_CFG.see) c.see[x] = !!y;
+    } else if (['chaos', 'rare', 'oneLine', 'last'].includes(k)) c[k] = !!v;
   }
   return c;
 }
@@ -82,22 +86,38 @@ export function deal(cfg, ids, used) {
   used.push(word.w);
 
   let k = impsFor(cfg, ids.length);
-  if (cfg.chaos) {
-    const r = rnd(100);
-    if (r < 18) k = 0;
-    else if (r < 30) k = ids.length;
-    else if (r < 50) k = 1 + rnd(ids.length - 1);
-  }
+  if (cfg.chaos && (!cfg.rare || !rnd(3))) k = rnd(ids.length + 1);
   const imps = shuffle(ids).slice(0, k);
   let order = shuffle(ids);
   // Impostor na pierwszym miejscu ma najgorzej, więc czasem losujemy jeszcze raz.
   if (imps.includes(order[0]) && rnd(2)) order = shuffle(ids);
-  return { word: word.w, cat: word.cat, hints: word.h, imps, order };
+  // „Inne hasło”: impostor dostaje podobne słowo i sam nie wie, że ściemnia.
+  let fake = null;
+  if (cfg.see.other && k) {
+    const near = pool.filter((x) => x.w !== word.w && x.cat === cat);
+    const from = near.length ? near : pool.filter((x) => x.w !== word.w);
+    if (from.length) {
+      const one = pick(from).w;
+      fake = Object.fromEntries(imps.map((id) => [id, k === ids.length ? pick(from).w : one]));
+    }
+  }
+  return { word: word.w, cat: word.cat, hints: word.h, imps, order, fake };
 }
+
+const shape = (w) => { const n = w.split(/[\s-]+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, '').length).filter(Boolean); return n.length > 1 ? `${n.length} ${n.length < 5 ? 'słowa' : 'słów'}: ${n.join(' + ')}` : String(n[0]); };
 
 export function cardFor(cfg, d, id) {
   if (!d.imps.includes(id)) return { imp: false, word: d.word, cat: d.cat };
-  return { imp: true, cat: cfg.hints >= 1 ? d.cat : null, hints: cfg.hints >= 2 ? d.hints.slice(0, cfg.hints - 1) : [] };
+  if (d.fake?.[id] != null) return { imp: false, word: d.fake[id], cat: d.cat };
+  const s = cfg.see;
+  return {
+    imp: true,
+    cat: s.cat ? d.cat : null,
+    hints: d.hints.slice(0, s.assoc),
+    first: s.first ? [...d.word][0].toUpperCase() : null,
+    len: s.len ? shape(d.word) : null,
+    mates: s.mates ? d.imps.filter((x) => x !== id) : null,
+  };
 }
 
 /* ------------------------------------------------------------ porównywanie haseł */
@@ -175,13 +195,14 @@ function swapId(S, a, b) {
   S.chat.forEach((m) => { if (m.p) m.p = f(m.p); });
   if (!S.r) return;
   const r = S.r;
-  for (const k of ['order', 'ready', 'skip', 'voted', 'gone']) r[k] = r[k].map(f);
+  for (const k of ['order', 'ready', 'voted', 'gone']) r[k] = r[k].map(f);
   r.words.forEach((w) => { w.p = f(w.p); });
   if (r.accused) r.accused = f(r.accused);
   r.who[b] = r.who[a]; delete r.who[a];
   const fixVotes = (v) => Object.fromEntries(Object.entries(v).map(([x, y]) => [f(x), f(y)]));
-  if (S.sec) { S.sec.imps = S.sec.imps.map(f); S.sec.votes = fixVotes(S.sec.votes); }
-  if (r.out) { r.out.imps = r.out.imps.map(f); r.out.votes = fixVotes(r.out.votes); r.out.pts = fixVotes(r.out.pts); }
+  const fixKeys = (v) => v && Object.fromEntries(Object.entries(v).map(([x, y]) => [f(x), y]));
+  if (S.sec) { S.sec.imps = S.sec.imps.map(f); S.sec.votes = fixVotes(S.sec.votes); S.sec.fake = fixKeys(S.sec.fake); }
+  if (r.out) { r.out.imps = r.out.imps.map(f); r.out.votes = fixVotes(r.out.votes); r.out.pts = fixKeys(r.out.pts); r.out.fake = fixKeys(r.out.fake); }
 }
 
 function phase(S, name, now, secs) {
@@ -197,32 +218,31 @@ function startRound(S, now) {
   if (S.used.length > 400) S.used.splice(0, S.used.length - 400);
   S.nr++;
   S.ink = [];
-  S.sec = { word: d.word, cat: d.cat, hints: d.hints, imps: d.imps, votes: {} };
+  S.sec = { word: d.word, cat: d.cat, hints: d.hints, imps: d.imps, fake: d.fake, votes: {} };
   S.r = {
-    id: `${S.nr}-${rnd(1e6)}`, order: d.order, idx: 0, laps: S.cfg.laps,
+    id: `${S.nr}-${rnd(1e6)}`, order: d.order, idx: 0, lap: 1, note: null,
     k: S.cfg.chaos ? null : d.imps.length,
     who: Object.fromEntries(d.order.map((id) => [id, { name: P(S, id).name, c: P(S, id).c }])),
-    ready: [], skip: [], voted: [], gone: [], words: [], accused: null, end: 0, out: null,
+    ready: [], voted: [], gone: [], words: [], accused: null, end: 0, out: null,
   };
   phase(S, 'karty', now, S.cfg.style === 'zdalnie' ? 45 : 0);
 }
 
+/** Jedna kolejka: każdy daje jedną podpowiedź, a zaraz po niej jest głosowanie. */
 function afterCards(S, now) {
-  if (S.cfg.kind === 'rysunek') return phase(S, 'rysowanie', now, S.cfg.turn + 2);
-  if (S.cfg.style === 'zdalnie') return phase(S, 'kolejka', now, S.cfg.turn + 2);
-  talk(S, now);
+  if (S.cfg.style === 'blisko' && S.cfg.kind === 'slowa') return phase(S, 'rozmowa', now, 0);
+  phase(S, S.cfg.kind === 'rysunek' ? 'rysowanie' : 'kolejka', now, S.cfg.turn + 2);
+  advance(S, now);
 }
-function talk(S, now) { S.r.skip = []; phase(S, 'rozmowa', now, S.cfg.disc); }
-function vote(S, now) { S.r.voted = []; S.sec.votes = {}; phase(S, 'glosowanie', now, 60); }
+function vote(S, now) { S.r.voted = []; S.sec.votes = {}; phase(S, 'glosowanie', now, S.cfg.disc); }
 
-function nextTurn(S, now) {
+function advance(S, now) {
   const r = S.r;
-  r.idx++;
-  while (r.idx < r.order.length * r.laps && (r.gone.includes(turnOf(r)) || !P(S, turnOf(r)))) {
+  while (r.idx < r.order.length * r.lap && (r.gone.includes(turnOf(r)) || !P(S, turnOf(r)))) {
     if (S.phase === 'rysowanie') S.ink[r.idx] = [];
     r.idx++;
   }
-  if (r.idx >= r.order.length * r.laps) return talk(S, now);
+  if (r.idx >= r.order.length * r.lap) return vote(S, now);
   r.end = now + (S.cfg.turn + 2) * 1000;
 }
 
@@ -230,7 +250,8 @@ function endTurn(S, now, word) {
   const r = S.r;
   if (S.phase === 'rysowanie') S.ink[r.idx] = cleanStrokes(word || []);
   else r.words.push({ p: turnOf(r), w: word || null, lap: Math.floor(r.idx / r.order.length) });
-  nextTurn(S, now);
+  r.idx++;
+  advance(S, now);
 }
 
 export function cleanStrokes(s) {
@@ -249,14 +270,16 @@ function tally(S, now) {
   Object.values(votes).forEach((v) => { cnt[v] = (cnt[v] || 0) + 1; });
   const top = Math.max(0, ...Object.values(cnt));
   const lead = Object.keys(cnt).filter((x) => cnt[x] === top);
-  r.accused = top && lead.length === 1 ? lead[0] : null;
+  r.accused = top && lead.length === 1 && lead[0] !== 'dalej' ? lead[0] : null;
+  // Remis albo „gramy dalej”: następna kolejka z tym samym hasłem.
+  if (!r.accused && r.lap < MAX_LAPS) { r.note = lead[0] === 'dalej' && lead.length === 1 ? 'dalej' : 'remis'; r.lap++; r.voted = []; S.sec.votes = {}; return afterCards(S, now); }
   const caught = imps.includes(r.accused) && imps.length < r.order.length;
   if (caught && S.cfg.last && P(S, r.accused)?.on) return phase(S, 'ostatnia', now, 40);
   finish(S, caught ? 'zlapany' : imps.length === 0 ? (r.accused === 'nikt' ? 'nikt-dobrze' : 'nikt-zle') : imps.length === r.order.length ? 'wszyscy' : 'uciekl');
 }
 
 function finish(S, how, guess = null) {
-  const r = S.r, { imps, votes, word, cat } = S.sec;
+  const r = S.r, { imps, votes, word, cat, fake } = S.sec;
   const pts = {};
   const add = (id, n) => { if (n) pts[id] = (pts[id] || 0) + n; };
   if (how === 'nikt-dobrze' || how === 'nikt-zle') r.order.forEach((id) => add(id, votes[id] === 'nikt' ? 1 : 0));
@@ -267,7 +290,7 @@ function finish(S, how, guess = null) {
     });
   }
   Object.entries(pts).forEach(([id, n]) => { const p = P(S, id); if (p) p.score += n; });
-  r.out = { how, imps, votes, word, cat, pts, guess };
+  r.out = { how, imps, votes, word, cat, pts, guess, fake };
   r.end = 0;
   S.phase = 'wynik';
 }
@@ -311,8 +334,8 @@ export function act(S, id, a, now) {
       else return false;
       return true;
     case 'pokaz':
-      if (!boss || ph !== 'rozmowa') return false;
-      finish(S, 'odkryty'); return true;
+      if (!boss || !(ph === 'rozmowa' || (ph === 'glosowanie' && S.cfg.style === 'blisko'))) return false;
+      S.sec.votes = {}; finish(S, 'odkryty'); return true;
     case 'slowo': {
       const w = cleanText(a.v, 30);
       if (ph !== 'kolejka' || turnOf(r) !== id || !w || a.i !== r.idx) return false;
@@ -326,14 +349,9 @@ export function act(S, id, a, now) {
       if (!t) return false;
       say(S, { p: id, c: p.c, nm: p.name, t }); return true;
     }
-    case 'skip':
-      if (ph !== 'rozmowa' || !plays) return false;
-      r.skip = r.skip.includes(id) ? r.skip.filter((x) => x !== id) : [...r.skip, id];
-      if (r.skip.filter((x) => active(S).includes(x)).length * 2 > active(S).length) vote(S, now);
-      return true;
     case 'glos':
       if (ph !== 'glosowanie' || !plays || a.v === id) return false;
-      if (a.v !== 'nikt' && !r.order.includes(a.v)) return false;
+      if (a.v !== 'nikt' && a.v !== 'dalej' && (!r.order.includes(a.v) || r.gone.includes(a.v))) return false;
       if (a.v === 'nikt' && !S.cfg.chaos) return false;
       S.sec.votes[id] = a.v;
       if (!r.voted.includes(id)) r.voted.push(id);
@@ -410,7 +428,6 @@ export function tick(S, now, live) {
     if (late || !p || (!p.on && now - p.seen > OFFLINE_MS + 6000)) { endTurn(S, now, S.phase === 'rysowanie' ? live?.(r.idx) : null); return true; }
   } else if (late) {
     if (S.phase === 'karty') afterCards(S, now);
-    else if (S.phase === 'rozmowa') vote(S, now);
     else if (S.phase === 'glosowanie') tally(S, now);
     else if (S.phase === 'ostatnia') finish(S, 'zlapany');
     return true;

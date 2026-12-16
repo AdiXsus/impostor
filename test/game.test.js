@@ -11,20 +11,50 @@ const ids = (S) => S.r.order;
 const ready = (S, t = 1) => ids(S).forEach((id) => G.act(S, id, { t: 'gotowe' }, t));
 const alive = (S, t) => S.ps.forEach((p) => { p.seen = t; });
 
-test('pełna runda na odległość', () => {
+const lap = (S, t = 2) => { const n = ids(S).length; for (let i = 0; i < n; i++) assert.ok(G.act(S, G.turnOf(S.r), { t: 'slowo', v: 'abc' + S.r.idx, i: S.r.idx }, t)); };
+
+test('po każdej kolejce jest głosowanie, a „gramy dalej” i remis dają następną', () => {
   const S = room(5);
-  G.act(S, 'p0', { t: 'start' }, 1); assert.equal(S.phase, 'karty');
-  assert.equal(S.sec.imps.length, 1);
+  G.act(S, 'p0', { t: 'start' }, 1); assert.equal(S.phase, 'karty'); assert.equal(S.sec.imps.length, 1);
   ready(S); assert.equal(S.phase, 'kolejka');
-  for (let i = 0; i < 10; i++) { assert.ok(!G.act(S, ids(S).find((x) => x !== G.turnOf(S.r)), { t: 'slowo', v: 'x', i }, 2)); assert.ok(G.act(S, G.turnOf(S.r), { t: 'slowo', v: 'abc' + i, i }, 2)); }
-  assert.equal(S.phase, 'rozmowa');
-  ['p0', 'p1', 'p2'].forEach((p) => G.act(S, p, { t: 'skip' }, 3)); assert.equal(S.phase, 'glosowanie');
-  const imp = S.sec.imps[0], other = ids(S).find((x) => x !== imp);
-  ids(S).forEach((p) => G.act(S, p, { t: 'glos', v: p === imp ? other : imp }, 4));
+  assert.ok(!G.act(S, ids(S).find((x) => x !== G.turnOf(S.r)), { t: 'slowo', v: 'x', i: 0 }, 2));
+  lap(S); assert.equal(S.phase, 'glosowanie');
+  ids(S).forEach((p) => G.act(S, p, { t: 'glos', v: 'dalej' }, 3));
+  assert.equal(S.phase, 'kolejka'); assert.equal(S.r.lap, 2); assert.equal(S.r.note, 'dalej'); assert.deepEqual(S.r.voted, []);
+  lap(S); assert.equal(S.phase, 'glosowanie');
+  const o = ids(S);
+  [[0, 1], [1, 0], [2, 1], [3, 0], [4, 'dalej']].forEach(([a, b]) => G.act(S, o[a], { t: 'glos', v: b === 'dalej' ? b : o[b] }, 3));
+  assert.equal(S.r.note, 'remis'); assert.equal(S.r.lap, 3);
+  lap(S); assert.equal(S.r.words.length, 15);
+  const imp = S.sec.imps[0], other = o.find((x) => x !== imp);
+  o.forEach((p) => G.act(S, p, { t: 'glos', v: p === imp ? other : imp }, 4));
   assert.equal(S.phase, 'ostatnia');
   G.act(S, imp, { t: 'zgaduje', v: 'na pewno nie to' }, 5);
   assert.equal(S.phase, 'wynik'); assert.equal(S.r.out.how, 'zlapany');
   assert.equal(S.ps.find((p) => p.id === imp).score, 0); assert.equal(S.ps.find((p) => p.id === other).score, 2);
+});
+
+test('gra nie ciągnie się w nieskończoność', () => {
+  const S = room(3, { style: 'blisko' }); G.act(S, 'p0', { t: 'start' }, 1); ready(S);
+  for (let i = 0; i < G.MAX_LAPS; i++) { assert.equal(S.phase, 'rozmowa'); G.act(S, 'p0', { t: 'dalej' }, 2); ids(S).forEach((p) => G.act(S, p, { t: 'glos', v: 'dalej' }, 3)); }
+  assert.equal(S.phase, 'wynik'); assert.equal(S.r.out.how, 'uciekl');
+});
+
+test('co widzi impostor: każdy przełącznik działa osobno', () => {
+  const d = { word: 'hot dog', cat: 'Jedzenie', hints: ['stacja', 'bułka'], imps: ['a', 'b'], fake: null };
+  const c = (see) => G.cardFor(G.cleanCfg({ see }, { ...G.DEFAULT_CFG, see: { cat: false, assoc: 0, first: false, len: false, mates: false, other: false } }), d, 'a');
+  assert.deepEqual(c({}), { imp: true, cat: null, hints: [], first: null, len: null, mates: null });
+  assert.equal(c({ cat: true }).cat, 'Jedzenie'); assert.deepEqual(c({ assoc: 2 }).hints, ['stacja', 'bułka']); assert.equal(c({ first: true }).first, 'H');
+  assert.equal(c({ len: true }).len, '2 słowa: 3 + 3'); assert.deepEqual(c({ mates: true }).mates, ['b']);
+});
+
+test('inne hasło: impostor nie dowiaduje się, że ściemnia', () => {
+  for (let i = 0; i < 60; i++) {
+    const S = room(4, { see: { ...G.DEFAULT_CFG.see, other: true } }); G.act(S, 'p0', { t: 'start' }, 1);
+    const c = G.cardFor(S.cfg, S.sec, S.sec.imps[0]);
+    assert.equal(c.imp, false); assert.notEqual(c.word, S.sec.word); assert.equal(c.cat, S.sec.cat);
+    assert.deepEqual(Object.keys(c), Object.keys(G.cardFor(S.cfg, S.sec, ids(S).find((x) => !S.sec.imps.includes(x)))));
+  }
 });
 
 test('złapany impostor zgaduje hasło mimo literówki i braku ogonków', () => {
@@ -50,7 +80,7 @@ test('niespodzianki: 0 i wszyscy impostorzy kończą się poprawnie', () => {
     const S = room(4, { chaos: true, style: 'blisko' });
     G.act(S, 'p0', { t: 'start' }, 1); assert.equal(S.r.k, null); ready(S); assert.equal(S.phase, 'rozmowa');
     G.act(S, 'p0', { t: 'dalej' }, 2);
-    ids(S).forEach((p) => G.act(S, p, { t: 'glos', v: i % 2 ? 'nikt' : ids(S).find((x) => x !== p) }, 3));
+    ids(S).forEach((p) => G.act(S, p, { t: 'glos', v: i % 2 ? 'nikt' : p === ids(S)[0] ? ids(S)[1] : ids(S)[0] }, 3));
     if (S.phase === 'ostatnia') G.act(S, S.r.accused, { t: 'zgaduje', v: S.sec.word }, 4);
     assert.equal(S.phase, 'wynik'); how.add(S.r.out.how);
   }
@@ -108,7 +138,7 @@ test('hasła nie powtarzają się, dopóki pula się nie skończy', () => {
 });
 
 test('rysunek: turę kończy tylko rysujący, dane są przycinane', () => {
-  const S = room(3, { kind: 'rysunek', laps: 1 }); G.act(S, 'p0', { t: 'start' }, 1); ready(S); assert.equal(S.phase, 'rysowanie');
+  const S = room(3, { kind: 'rysunek' }); G.act(S, 'p0', { t: 'start' }, 1); ready(S); assert.equal(S.phase, 'rysowanie');
   G.act(S, G.turnOf(S.r), { t: 'rysunek', i: 0, v: [[1, 2, 5000, -4], Array(9000).fill(7)] }, 2);
   assert.deepEqual(S.ink[0][0], [1, 2, 1000, 0]); assert.ok(S.ink[0][1].length <= 1400);
 });

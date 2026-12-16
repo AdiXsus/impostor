@@ -4,15 +4,15 @@ import { openChannel } from './net.js';
 import * as G from './game.js';
 
 const HB = 3000;
-const key = (code) => `ks:pokoj:${code}`;
+const key = (code) => `ks:pokoj2:${code}`;
 
 export function savedRoom(code) {
   try { const x = JSON.parse(localStorage.getItem(key(code))); return x && Date.now() - x.t < 24 * 3600e3 ? x : null; } catch { return null; }
 }
-function saveRoom(code, S) {
+function saveRoom(code, S, pub = false) {
   try {
-    localStorage.setItem(key(code), JSON.stringify({ t: Date.now(), S }));
-    const all = Object.keys(localStorage).filter((k) => k.startsWith('ks:pokoj:'))
+    localStorage.setItem(key(code), JSON.stringify({ t: Date.now(), S, pub }));
+    const all = Object.keys(localStorage).filter((k) => k.startsWith('ks:pokoj2:'))
       .map((k) => [k, (() => { try { return JSON.parse(localStorage.getItem(k)).t || 0; } catch { return 0; } })()]).sort((a, b) => b[1] - a[1]);
     all.slice(6).forEach(([k]) => localStorage.removeItem(k));
   } catch { /* prywatne okno albo brak miejsca */ }
@@ -173,7 +173,8 @@ export class Room {
   }
 
   revive(old) {
-    const S = old.S;
+    // Kopia bez haseł (zwykły gracz) wystarcza, żeby odtworzyć pokój, ludzi i punkty.
+    const S = old.pub ? G.rebuild(old.S) : old.S;
     if (Date.now() - old.t > 30 * 60000 && S.phase !== 'lobby') { S.phase = 'lobby'; S.r = null; S.sec = null; S.ink = []; }
     S.ps.forEach((p) => { if (p.id !== this.me) { p.on = false; p.seen = old.t; } });
     this.become(S, 1);
@@ -206,7 +207,7 @@ export class Room {
     if (this.behind) need.st = 1;
     if (r && S.phase !== 'wynik' && r.order.includes(this.me) && this.cardFor !== r.id) need.card = 1;
     if (r && S.cfg.kind === 'rysunek') {
-      const done = S.phase === 'rysowanie' ? r.idx : S.phase === 'karty' ? 0 : r.order.length * r.laps;
+      const done = r.idx;
       const miss = []; for (let i = 0; i < done && miss.length < 8; i++) if (!this.ink[i]) miss.push(i);
       if (miss.length) need.ink = miss;
     }
@@ -276,6 +277,7 @@ export class Room {
     if (!meP) { if (this.status === 'gra') this.status = 'szukam'; this.hello(); this.onChange(); return; }
     this.queue = this.queue.filter((x) => x.n > meP.ack);
     if (this.status !== 'gra') { this.status = 'gra'; this.upSince = now; }
+    if (!this.deps.includes(this.me)) saveRoom(this.code, s, true);
     this.onChange();
     this.wants(now);
   }

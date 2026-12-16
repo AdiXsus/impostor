@@ -1,1 +1,1 @@
-{ "name": "kto-sciemnia", "private": true, "type": "module", "scripts": { "test": "node --test" } }
+{ "name": "impostor", "private": true, "type": "module", "scripts": { "test": "node --test" } }

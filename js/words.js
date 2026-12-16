@@ -3,6 +3,467 @@
 // więc mają naprowadzać, ale nie zdradzać.
 
 const RAW = {
+  latwe: ['Na rozgrzewkę', '🟢', `
+słońce|lato|okulary
+księżyc|noc|rogal
+woda|szklanka|przezroczyste
+ogień|ciepło|zapałka
+dom|dach|klucz
+samochód|korek|koła
+rower|ścieżka|dzwonek
+książka|kartki|zakładka
+telefon|bateria|ekran
+łóżko|noc|lenistwo
+krzesło|nogi|stół
+drzwi|pukanie|klamka
+okno|szyba|widok
+drzewo|liście|cień
+kwiat|wazon|przeprosiny
+jabłko|robak|lekarz
+chleb|piekarnia|kromka
+mleko|płatki|biały
+piłka|boisko|okrągła
+buty|para|sznurówki
+deszcz|kałuża|parasol
+śnieg|bałwan|cicho
+pociąg|tory|przedział
+pieniądze|portfel|szczęście
+dziecko|płacz|zabawka
+ryba|akwarium|milczenie`],
+
+  trendy: ['Na czasie', '🔥', `
+matcha|zielone|pianka
+pistacjowa czekolada|Dubaj|kolejka
+Labubu|zęby|breloczek
+Stanley|kubek|słomka
+pickleball|rakietka|siatka
+morsowanie|lód|chwalenie się
+sauna fińska|para|gałązki
+kawa speciality|filtr|kwaśna
+padel|szyba|rakieta
+running club|rano|kawa
+Vinted|paczka|szafa
+ChatGPT|pytanie|praca domowa
+deepfake|twarz|fałszywka
+chiński elektryk|cicho|ładowarka
+praca z Bali|laptop|palma
+zetki|pokolenie|telefon
+quiet luxury|beż|metka
+slow life|wieś|spokój
+glow up|przed i po|zmiana
+red flag|ostrzeżenie|randka
+delulu|marzenia|przesada
+situationship|niejasne|wiadomości
+rizz|podryw|urok
+main character|wiatr we włosach|film
+detoks cyfrowy|szuflada|cisza
+airfryer|kosz|bez oleju`],
+
+  przyroda: ['Przyroda i pogoda', '🌿', `
+burza|huk|liczenie sekund
+tęcza|garnek|siedem
+wulkan|wybuch|góra
+wodospad|hałas|ślub
+huragan|imię|oko
+mgła|latarnia|poranek
+lawina|cisza|góry
+trzęsienie ziemi|skala|talerze
+jaskinia|echo|ciemno
+las|grzyby|cisza
+jezioro|kajak|pomost
+grzyb|kapelusz|październik
+muchomor|kropki|bajka
+kaktus|parapet|podlewanie
+słonecznik|obrót|pestki
+róża|kolce|czerwień
+pokrzywa|łydka|zupa
+mech|północ|miękki
+dąb|żołądź|stary
+brzoza|biała|sok
+choinka|igły|stojak
+jesienny liść|zbieranie|kolory
+mrówka|rząd|cukier
+pająk|kąt|osiem
+motyl|brzuch|siatka
+biedronka na dłoni|kropki|lot
+zorza polarna|zielone|północ
+zaćmienie|okulary|minuta`],
+
+  swieta: ['Święta', '🎄', `
+bombka|stłuczona|lustro
+opłatek|życzenia|łamanie
+karp|wanna|ości
+barszcz z uszkami|czerwony|Wigilia
+kolęda|śpiew|ksiądz
+pierwsza gwiazdka|okno|głód
+Mikołajki|but|grudzień
+renifer|nos|zaprzęg
+list do Mikołaja|grzeczny|lista
+kalendarz adwentowy|okienko|codziennie
+jarmark świąteczny|grzaniec|światełka
+pisanka|skorupka|farba
+święconka|koszyk|sobota
+zajączek wielkanocny|uszy|ogród
+baranek z cukru|chorągiewka|stół
+palma wielkanocna|niedziela|kolory
+walentynka|anonim|serce
+tłusty czwartek|kolejka|kalorie
+Halloween|dynia|cukierek
+andrzejki|wosk|wróżba
+Dzień Matki|laurka|maj
+Dzień Kobiet|tulipan|marzec
+majówka|grill|wolne
+prima aprilis|żart|kwiecień
+fajerwerki|pies|północ
+postanowienie noworoczne|siłownia|luty`],
+
+  gwiazdy: ['Celebryci', '⭐', `
+Robert Lewandowski|dziewiątka|bramka
+Iga Świątek|czapka|kort
+Adam Małysz|bułka z bananem|wąsy
+Kamil Stoch|belka|Zakopane
+Mariusz Pudzianowski|siła|ciężarówka
+Dawid Podsiadło|włosy|Dąbrowa Górnicza
+Maryla Rodowicz|małgośka|kreacje
+Doda|królowa|blond
+Magda Gessler|loki|rewolucje
+Kuba Wojewódzki|kanapa|prowokacja
+Krzysztof Ibisz|młodość|prowadzący
+Robert Makłowicz|koszula|podróż
+Cezary Pazura|śmiech|kabaret
+Taylor Swift|bransoletki|byli
+Beyoncé|królowa|pszczoły
+Elvis Presley|biodra|peleryna
+Michael Jackson|rękawiczka|księżyc
+Freddie Mercury|wąsy|stadion
+Madonna|lata 80.|stożki
+Leonardo DiCaprio|Oscar|statek
+Brad Pitt|klub|przystojny
+Johnny Depp|pirat|kapelusz
+Elon Musk|rakieta|post
+Cristiano Ronaldo|okrzyk|siódemka
+Leo Messi|niski|dziesiątka
+Gordon Ramsay|krzyk|kuchnia
+Jackie Chan|kaskader|komedia
+Eminem|rap|kaptur`],
+
+  spicy: ['Pikantne 18+', '🌶️', `
+prezerwatywa|portfel|w razie czego
+striptiz|rura|muzyka
+kajdanki|klucz|futerko
+bielizna|koronka|szuflada
+malinka|szyja|golf
+sexting|zdjęcie|dyskrecja
+friends with benefits|bez zobowiązań|układ
+numerek|szybko|winda
+francuski pocałunek|język|randka
+klub nocny dla dorosłych|rura|napiwek
+seks na plaży|piasek|drink
+trójkąt|geometria|tłok
+wibrator|baterie|szuflada nocna
+afrodyzjak|ostrygi|nastrój
+masaż erotyczny|olejek|dłonie
+toples|plaża|opalenizna
+nudyści|plaża|bez kieszeni
+romans w pracy|biurko|plotki
+zdrada|telefon|szminka
+była dziewczyna|wiadomość|noc
+jednorazowa przygoda|poranek|imię
+gra wstępna|cierpliwość|rozgrzewka
+lateks|obcisłe|połysk
+Kamasutra|książka|gimnastyka
+viagra|niebieska|serce
+OnlyFans|subskrypcja|zdjęcia`],
+
+  randki: ['Randki i miłość', '💕', `
+Tinder|przesuwanie|zdjęcie
+randka w ciemno|stolik|niespodzianka
+pierwszy pocałunek|stres|drzwi
+zaręczyny|kolano|pytanie
+pierścionek zaręczynowy|rozmiar|szampan
+rocznica|data|kwiaty
+miesiąc miodowy|plaża|spanie
+zazdrość|telefon|pytania
+rozstanie|lody|piosenki
+były|przypadkowe polubienie|imię
+teściowa|obiad|rady
+kolacja przy świecach|wosk|cisza
+spacer za rękę|park|spocona dłoń
+bukiet róż|celofan|nieparzyście
+ghosting|cisza|odczytane
+motyle w brzuchu|nerwy|początek
+miłość na odległość|pociąg|kamerka
+wspólne mieszkanie|skarpetki|szafa
+trzymanie drzwi|maniery|przodem
+list miłosny|perfumy|papier
+kłódka na moście|kluczyk|rzeka
+przytulanie|ciepło|ręka drętwieje
+komplement|rumieniec|włosy
+friendzone|szkoda|kolega
+walentynkowa kolacja|rezerwacja|luty`],
+
+  retro: ['Retro', '📼', `
+kaseta magnetofonowa|ołówek|strona B
+walkman|pasek|słuchawki
+dyskietka|zapisz|mało miejsca
+Nokia 3310|niezniszczalna|wąż
+budka telefoniczna|karta|deszcz
+telegazeta|strona|czekanie
+Gadu-Gadu|słoneczko|opis
+Nasza Klasa|śledzik|szkoła
+Pegaz|dywan|kartridż
+Tamagotchi|głód|pikanie
+Furby|oczy|szafa
+karteczki do segregatora|wymiana|zapach
+Polaroid|machanie|biała ramka
+gramofon|igła|trzask
+wideo VHS|przewijanie|wypożyczalnia
+telewizor kineskopowy|ciężki|antena
+syrenka|samochód|dym
+kolejka po mięso|PRL|kartki
+saturator|szklanka|łańcuszek
+meblościanka|kryształy|duży pokój
+trzepak|fikołek|podwórko
+guma Turbo|obrazek|samochody
+oranżada w proszku|palec|język
+pager|pikanie|pasek
+kalkulator na słońce|okienko|szkoła
+encyklopedia|półka|tomy`],
+
+  emocje: ['Emocje i stany', '💭', `
+wstyd|rumieniec|ziemia
+strach|ciemność|zimny pot
+radość|skakanie|łzy
+gniew|pięść|czerwony
+nuda|sufit|deszcz
+tęsknota|zdjęcie|peron
+ulga|wydech|wynik
+duma|pierś|medal
+zazdrość o sukces|uśmiech|sąsiad
+stres|paznokcie|termin
+trema|scena|kolana
+nostalgia|album|kiedyś
+obrzydzenie|włos|mina
+zaskoczenie|oczy|urodziny
+rozczarowanie|sweter|udawanie
+samotność|jeden talerz|cisza
+spokój|jezioro|oddech
+euforia|gol|krzyk
+poczucie winy|ciastko|noc
+ciekawość|dziurka od klucza|kot
+zakochanie|chmury|głupio
+panika|klucze|kieszenie
+lenistwo|kanapa|jutro
+niecierpliwość|paczka|stukanie
+wyrzuty sumienia|dobranoc|głos
+déjà vu|znowu|matrix`],
+
+  fantastyka: ['Fantastyka', '🐉', `
+smok|złoto|rycerz
+czarodziej|broda|różdżka
+wampir|lustro|czosnek
+wilkołak|pełnia|futro
+zombie|wolno|mózg
+duch|prześcieradło|łańcuch
+jednorożec|róg|tęcza
+syrena|ogon|śpiew
+elf|uszy|łuk
+krasnolud|topór|broda
+ogr|bagno|duży
+wróżka|pył|ząb
+wiedźma|miotła|kocioł
+troll|most|zagadka
+feniks|popiół|od nowa
+cyklop|jedno|jaskinia
+meduza|węże|spojrzenie
+kosmita|spodek|zielony
+robot|bunt|śrubki
+wehikuł czasu|przeszłość|paradoks
+miecz świetlny|brzęczenie|kolor
+kryształowa kula|przyszłość|mgła
+zamek|fosa|wieża
+eliksir|butelka|dym
+peleryna niewidka|podglądanie|nikt
+portal|przejście|inny świat
+golem|glina|słowo
+klątwa|mumia|pech`],
+
+  kosmos: ['Kosmos i nauka', '🚀', `
+rakieta|odliczanie|ogień
+Mars|czerwony|kolonia
+Saturn|pierścienie|daleko
+czarna dziura|pochłanianie|światło
+kometa|ogon|życzenie
+teleskop|daleko|kopuła
+stacja kosmiczna|unoszenie|śruby
+grawitacja|jabłko|spadanie
+satelita|sygnał|orbita
+Droga Mleczna|noc|smuga
+łazik|koła|pył
+skafander|hełm|pieluchy
+atom|małe|bomba
+DNA|spirala|rodzina
+mikroskop|szkiełko|bakterie
+magnes|bieguny|lodówka
+prąd|gniazdko|kopnięcie
+probówka|dym|fartuch
+układ okresowy|tabela|ściana
+szkielet|szafa|kości
+dinozaur|meteoryt|muzeum
+laser|kropka|kot
+wahadło|tam i z powrotem|zegar
+piorunochron|dach|burza
+teoria spiskowa|folia|płasko
+klon|owca|taki sam`],
+
+  muzyka: ['Muzyka', '🎸', `
+gitara|ognisko|struny
+pianino|czarno-białe|stołek
+perkusja|sąsiedzi|pałeczki
+skrzypce|smyczek|piski
+saksofon|złoty|jazz
+trąbka|policzki|wojsko
+akordeon|wesele|rozciąganie
+harmonijka|kieszeń|western
+flet prosty|podstawówka|palce
+bębenek|dziecko|rytm
+mikrofon|raz, dwa, trzy|kabel
+koncert|pod sceną|bilet
+festiwal|błoto|opaska
+bis|oklaski|jeszcze
+autograf|długopis|kolejka
+chór|szaty|razem
+dyrygent|pałeczka|plecy
+opera|gruba pani|lornetka
+rap|rymy|bluza
+techno|basy|rano
+heavy metal|włosy|rogi z palców
+jazz|improwizacja|klub
+Eurowizja|punkty|maj
+didżejka|płyty|słuchawka
+playlista|losowo|podróż
+refren|powtarza się|wszyscy śpiewają
+dzwonek w telefonie|wstyd|spotkanie
+kołysanka|noc|ziewanie`],
+
+  gry: ['Gry i zabawy', '🎮', `
+Minecraft|kwadratowe|kopanie
+Fortnite|autobus|taniec
+Counter-Strike|bomba|rosyjski
+GTA|kradzież|gwiazdki
+The Sims|basen bez drabinki|diament
+FIFA|pad|kłótnia
+Tetris|klocki|linia
+Pac-Man|duchy|kropki
+Among Us|zadania|głosowanie
+League of Legends|toksyczny|drużyna
+Roblox|dzieci|klocki
+Pokémon|złapać|kula
+Monopoly|hotel|kłótnia rodzinna
+Scrabble|litery|słownik
+Uno|plus cztery|kolor
+poker|kamienna twarz|żetony
+warcaby|bicie|szkoła
+domino|kropki|przewracanie
+chińczyk|pionek|szóstka
+puzzle|brakujący|róg
+kostka Rubika|obracanie|naklejki
+chowany|liczenie|szafa
+berek|bieganie|gonisz
+kalambury|gesty|drużyny
+statki|kratki|trafiony
+escape room|godzina|kłódki
+bingo|kulki|emeryci
+jenga|wieża|drżąca ręka`],
+
+  moto: ['Samochody i transport', '🚗', `
+prawo jazdy|egzamin|zdjęcie
+rondo|wyjazd|dookoła
+korek uliczny|klakson|piątek
+fotoradar|uśmiech|list
+mandat|portfel|policja
+hak holowniczy|przyczepa|kula
+koło zapasowe|bagażnik|pobocze
+poduszka powietrzna|huk|kierownica
+pasy bezpieczeństwa|klik|z tyłu
+klimatyzacja|nawiew|kłótnia
+myjnia|szczotki|piana
+parkowanie równoległe|lusterko|stres
+tuning|spojler|basy
+tramwaj|szyny|kasownik
+metro|ucisk|ruchome schody
+helikopter|śmigło|hałas
+samolot|turbulencje|pasek
+statek|kołysanie|kapitan
+prom|samochody|Szwecja
+motocykl|kask|wiosna
+skuter|Włochy|dwa koła
+TIR|parking|kabina
+karetka|sygnał|z drogi
+traktor|wieś|wolno
+autostop|kciuk|karton
+Passat|tata|diesel
+Tesla|cicho|ekran
+bilet kontrolowany|stres|kieszeń`],
+
+  wakacje: ['Wakacje', '🏖️', `
+all inclusive|opaska|bufet
+leżak|ręcznik|rezerwacja
+krem z filtrem|plecy|biały nos
+poparzenie słoneczne|czerwony|jogurt
+zamek z piasku|wiadro|fala
+paszport|zdjęcie|ważność
+zgubiony bagaż|taśma|te same majtki
+pocztówka|znaczek|pozdrowienia
+pamiątka z wakacji|magnes|kurz
+przewodnik wycieczki|parasolka|grupa
+hotel|karta|ręczniki
+schronisko|buty|szarlotka
+namiot na polu|śledzie|deszcz
+materac dmuchany|pompowanie|basen
+kajak|wiosło|mokro
+nurkowanie|butla|rybki
+jet lag|środek nocy|zegarek
+strefa wolnocłowa|perfumy|lotnisko
+autokar wycieczkowy|toaleta|film
+kolonie|zielona noc|wychowawca
+domek letniskowy|komary|klucz
+gotowana kukurydza|plaża|masło
+lody włoskie|maszyna|kręcone
+meduza na plaży|galareta|pieczenie
+mapa|składanie|zgubić się
+waluta|kantor|drobne`],
+
+  dziecinstwo: ['Dzieciństwo', '🧸', `
+pluszowy miś|przytulanie|oczko
+klocki Lego|stopa|instrukcja
+lalka Barbie|róż|włosy
+huśtawka|wysoko|łańcuch
+piaskownica|łopatka|kot
+zjeżdżalnia|gorąca|plac zabaw
+mleczny ząb|poduszka|moneta
+bajka na dobranoc|łóżko|jeszcze jedna
+Reksio|buda|łapa
+Bolek i Lolek|bracia|przygody
+Wilk i Zając|gonitwa|no, pogadi
+Teletubisie|słońce|brzuch
+Pszczółka Maja|łąka|Gucio
+Scooby-Doo|furgonetka|maska
+kredki|ściana|temperówka
+plastelina|dywan|kulki
+bańki mydlane|dmuchanie|pękają
+skakanka|rytm|podwórko
+gra w klasy|kreda|jedna noga
+przedszkole|leżakowanie|kapcie
+tornister|pierwsza klasa|odblask
+rower z bocznymi kółkami|tata|chodnik
+guma do żucia|balon|włosy
+latawiec|wiatr|sznurek
+kolorowanka|linie|kredka
+niewidzialny przyjaciel|rozmowa|krzesło
+bycie grzecznym|rózga|obietnica
+domek na drzewie|drabinka|hasło`],
+
   jedzenie: ['Jedzenie', '🍕', `
 pizza|okrągłe|piątek
 pierogi|babcia|farsz
@@ -309,7 +770,7 @@ Hawaje|naszyjnik|wulkan
 Madagaskar|film|wyspa
 Praga|most|weekend`],
 
-  polska: ['Polska', '🇵🇱', `
+  polska: ['Polska', '🥟', `
 Giewont|krzyż|śpiący
 Morskie Oko|konie|tłum
 Pałac Kultury|prezent|taras
