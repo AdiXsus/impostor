@@ -2,6 +2,8 @@
 // Skojarzenia trafiają do impostora, jeśli pokój ma włączone podpowiedzi,
 // więc mają naprowadzać, ale nie zdradzać.
 
+import { EN } from './words.en.js';
+
 const RAW = {
   latwe: ['Na rozgrzewkę', '🟢', `
 słońce|lato|okulary
@@ -941,7 +943,7 @@ namiot|śledzie|deszcz
 latarka|bateria|ciemno`],
 };
 
-export const CATS = Object.entries(RAW).map(([id, [name, icon, txt]]) => ({
+const build = (raw) => Object.entries(raw).map(([id, [name, icon, txt]]) => ({
   id, name, icon,
   words: txt.trim().split('\n').map((l) => {
     const [w, ...h] = l.split('|');
@@ -949,8 +951,13 @@ export const CATS = Object.entries(RAW).map(([id, [name, icon, txt]]) => ({
   }),
 }));
 
-export const catById = Object.fromEntries(CATS.map((c) => [c.id, c]));
-export const CUSTOM = { id: 'wlasne', name: 'Własne hasła', icon: '✍️' };
+/** Te same kategorie w obu językach, w tej samej kolejności. */
+export const WORDS = { pl: build(RAW), en: build(Object.fromEntries(Object.keys(RAW).map((id) => [id, EN[id]]))) };
+export const CATS = WORDS.pl;
+export const CUSTOM = { id: 'wlasne', icon: '✍️', name: { pl: 'Własne hasła', en: 'Your own words' } };
+
+export const catOf = (id, lang) => (WORDS[lang] || WORDS.pl).find((c) => c.id === id);
+export const catName = (id, lang) => (id === CUSTOM.id ? CUSTOM.name[lang] || CUSTOM.name.pl : catOf(id, lang)?.name ?? id);
 
 /** "hasło" albo "hasło | skojarzenie | skojarzenie", po jednym w wierszu. */
 export function parseCustom(text) {

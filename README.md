@@ -1,6 +1,6 @@
 # Impostor
 
-Gra w impostora po polsku, w przeglądarce. Wszyscy znają hasło. Prawie wszyscy.
+Gra w impostora w przeglądarce, po polsku i po angielsku. Wszyscy znają hasło. Prawie wszyscy.
 
 **Graj: https://adixsus.github.io/impostor/**
 
@@ -10,7 +10,8 @@ Gra w impostora po polsku, w przeglądarce. Wszyscy znają hasło. Prawie wszysc
 - **Pokój się nie kończy.** Po odświeżeniu, zgubieniu zasięgu albo zmianie telefonu (ten sam nick) wracasz na swoje miejsce, z punktami. Ten sam link działa też następnego dnia.
 - **Tryby:** obok siebie, na odległość (czat i reakcje), rysowanie na wspólnej kartce, jeden telefon podawany z ręki do ręki (działa bez internetu).
 - **Głosowanie po każdej kolejce:** wskazujecie impostora albo gracie dalej.
-- **30 kategorii, 877 haseł** i własna lista haseł.
+- **30 kategorii**, 877 haseł po polsku i 871 po angielsku, do tego własna lista haseł.
+- **Dwa języki:** interfejs każdy wybiera u siebie, język haseł ustawia gospodarz.
 - **Specjalne przypadki:** losowa liczba impostorów, od zera do wszystkich.
 - **Co widzi impostor:** kategoria, skojarzenia, pierwsza litera, liczba liter, pozostali impostorzy albo inne hasło, o którym nie wie.
 - Bez konta i bez reklam.
@@ -38,7 +39,8 @@ Gra nie loguje graczy przez Discorda i nie potrzebuje bota ani żadnego sekretu.
 
 ## Zmiany
 
-- Hasła i kategorie: `js/words.js`, jeden wiersz to `hasło|skojarzenie|skojarzenie`.
+- Hasła i kategorie: `js/words.js` (polskie) i `js/words.en.js` (angielskie), jeden wiersz to `hasło|skojarzenie|skojarzenie`.
+- Teksty interfejsu: `js/i18n.js`.
 - Kolory: początek `css/style.css`. Tło i kula: `img/`.
 - Testy zasad gry: `npm test` (Node 22 lub nowszy).
 - Uruchomienie u siebie: dowolny serwer plików, np. `npx serve`.

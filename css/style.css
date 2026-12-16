@@ -29,6 +29,8 @@ main { max-width: 560px; margin: 0 auto; padding: 0 18px calc(24px + env(safe-ar
 .center { text-align: center; }
 
 /* start */
+.lang { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); } .lang button { min-width: 44px; min-height: 36px; border-radius: 999px; font-weight: 700; font-size: 14px; color: var(--dim); } .lang [aria-pressed=true] { background: #fff; color: #3a0d57; }
+.home { position: relative; } .home > .lang { position: absolute; top: 14px; right: 18px; z-index: 3; }
 .hero { display: grid; justify-items: center; text-align: center; padding: 0 0 22px; }
 .cord { width: 3px; height: 22px; background: rgb(255 255 255 / .45); } .ball { display: block; width: 128px; height: 128px; margin-top: -8px; }
 .hero h1 { font-size: clamp(54px, 17.6vw, 88px); line-height: .9; font-weight: 900; letter-spacing: -.04em; margin-top: 8px; text-shadow: 0 3px 0 var(--hot-2); }

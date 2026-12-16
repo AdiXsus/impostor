@@ -84,6 +84,7 @@ export class Room {
   become(S, bump = 0) {
     const now = Date.now();
     const left = S.r?.end ? Math.max(6000, S.r.end - (S.now || now)) : 0;
+    S.cfg = G.cleanCfg(S.cfg); // pokój zapisany w starszej wersji gry może nie mieć nowych ustawień
     S.epoch += bump; S.rev++; S.host = this.me; S.now = now;
     if (S.r?.end) S.r.end = now + left;
     S.ps.forEach((p) => { if (p.on) p.seen = now; else p.seen = Math.min(p.seen, now); });

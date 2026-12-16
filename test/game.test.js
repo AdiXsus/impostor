@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import * as G from '../js/game.js';
+import { WORDS } from '../js/words.js';
+import { missing, setLang, T } from '../js/i18n.js';
 
 function room(n, cfg = {}) {
   const S = G.newRoom('ABCDE', 'p0', { ...G.DEFAULT_CFG, ...cfg }, 0);
@@ -41,11 +44,11 @@ test('gra nie ciągnie się w nieskończoność', () => {
 });
 
 test('co widzi impostor: każdy przełącznik działa osobno', () => {
-  const d = { word: 'hot dog', cat: 'Jedzenie', hints: ['stacja', 'bułka'], imps: ['a', 'b'], fake: null };
+  const d = { word: 'hot dog', cat: 'jedzenie', hints: ['stacja', 'bułka'], imps: ['a', 'b'], fake: null };
   const c = (see) => G.cardFor(G.cleanCfg({ see }, { ...G.DEFAULT_CFG, see: { cat: false, assoc: 0, first: false, len: false, mates: false, other: false } }), d, 'a');
-  assert.deepEqual(c({}), { imp: true, cat: null, hints: [], first: null, len: null, mates: null });
-  assert.equal(c({ cat: true }).cat, 'Jedzenie'); assert.deepEqual(c({ assoc: 2 }).hints, ['stacja', 'bułka']); assert.equal(c({ first: true }).first, 'H');
-  assert.equal(c({ len: true }).len, '2 słowa: 3 + 3'); assert.deepEqual(c({ mates: true }).mates, ['b']);
+  assert.deepEqual(c({}), { imp: true, lang: 'pl', cat: null, hints: [], first: null, len: null, mates: null });
+  assert.equal(c({ cat: true }).cat, 'jedzenie'); assert.deepEqual(c({ assoc: 2 }).hints, ['stacja', 'bułka']); assert.equal(c({ first: true }).first, 'H');
+  assert.deepEqual(c({ len: true }).len, [3, 3]); assert.deepEqual(c({ mates: true }).mates, ['b']);
 });
 
 test('inne hasło: impostor nie dowiaduje się, że ściemnia', () => {
@@ -141,4 +144,22 @@ test('rysunek: turę kończy tylko rysujący, dane są przycinane', () => {
   const S = room(3, { kind: 'rysunek' }); G.act(S, 'p0', { t: 'start' }, 1); ready(S); assert.equal(S.phase, 'rysowanie');
   G.act(S, G.turnOf(S.r), { t: 'rysunek', i: 0, v: [[1, 2, 5000, -4], Array(9000).fill(7)] }, 2);
   assert.deepEqual(S.ink[0][0], [1, 2, 1000, 0]); assert.ok(S.ink[0][1].length <= 1400);
+});
+
+test('oba języki mają te same kategorie i poprawne hasła', () => {
+  assert.deepEqual(WORDS.en.map((c) => c.id), WORDS.pl.map((c) => c.id));
+  for (const lang of ['pl', 'en']) {
+    const all = WORDS[lang].flatMap((c) => c.words);
+    assert.ok(all.length > 800); assert.equal(new Set(all.map((x) => x.w.toLowerCase())).size, all.length, lang + ': powtórzone hasło');
+    for (const x of all) assert.ok(x.w && x.h.length === 2 && x.h.every(Boolean), `${lang}: ${x.w}`);
+  }
+  const en = G.wordPool({ ...G.DEFAULT_CFG, lang: 'en' }).map((x) => x.w); assert.ok(en.includes('moon') && !en.includes('księżyc'));
+});
+
+test('każdy tekst w grze ma angielskie tłumaczenie', () => {
+  const src = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  const used = [...src.matchAll(/T\([^()]*?'((?:[^'\\]|\\.)*)'(?: : '((?:[^'\\]|\\.)*)')?/g)].flatMap((m) => [m[1], m[2]]).filter((x) => x && /\p{L}/u.test(x) && !['rysunek', 'remis', 'nikt', 'spicy', 'dalej'].includes(x));
+  assert.ok(used.length > 150);
+  assert.deepEqual([...new Set(used)].filter(missing), []);
+  setLang('en'); assert.equal(T('Grę zaczyna {0}', 'Kuba'), 'Kuba starts the game'); setLang('pl'); assert.equal(T('Grę zaczyna {0}', 'Kuba'), 'Grę zaczyna Kuba');
 });

@@ -1,6 +1,7 @@
 import { esc, morph } from './dom.js';
 import * as G from './game.js';
-import { CATS, CUSTOM, parseCustom } from './words.js';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js';
+import { T, L, setLang } from './i18n.js';
 import { newIdentity, makeVault } from './net.js';
 import { Room, purgeRooms } from './room.js';
 import { INK, paint, Pen } from './canvas.js';
@@ -19,12 +20,14 @@ const mem = {
   set(k, v) { try { localStorage.setItem('ks:' + k, JSON.stringify(v)); } catch { /* prywatne okno */ } },
 };
 const was = mem.get('prefs', {});
+setLang(mem.get('jezyk', null));
 const prefs = { name: was.name || '', cfg: {}, names: was.names || [], lcfg: {}, ...mem.get('prefs2', {}) };
 const savePrefs = () => mem.set('prefs2', prefs);
 
 const ui = { view: 'dom', on: false, word: '', toast: '', dlg: null, qr: false, sets: false, chatSeen: 0 };
 let room = null;
 let local = mem.get('lokalnie2', null);
+if (local?.cfg && !local.cfg.lang) local = null;
 
 /* ------------------------------------------------------------ tożsamość: każda karta przeglądarki to osobny gracz */
 
@@ -55,7 +58,7 @@ const roomUrl = () => (D ? PUBLIC : location.origin + location.pathname + locati
 const brokers = () => { if (D) return D.brokers; const b = new URLSearchParams(location.search).get('broker'); return b ? b.split(',') : undefined; };
 
 async function enter(code, create) {
-  if (!crypto?.subtle) return toast('Gra online wymaga adresu https.');
+  if (!crypto?.subtle) return toast(T('Gra online wymaga adresu https.'));
   room?.shut();
   ui.view = 'pokoj'; ui.on = false; ui.qr = false; ui.sets = false; ui.word = '';
   room = { code, status: 'laczenie', S: null, links: 0 };
@@ -63,14 +66,14 @@ async function enter(code, create) {
   render();
   const me = await identity();
   const r = new Room({
-    code, me: me.id, vault: me.vault, pub: me.pub, name: prefs.name, brokers: brokers(), auto: D && G.cleanCfg(prefs.cfg),
+    code, me: me.id, vault: me.vault, pub: me.pub, name: prefs.name, brokers: brokers(), auto: D && G.cleanCfg({ ...prefs.cfg, lang: L() }),
     onChange: () => { if (room === r) { onRoom(); render(); } },
     onEvent: (e) => { if (room === r) onEvent(e); },
   });
   room = r;
   mem.set('ostatni', { code, t: Date.now() });
   render();
-  await r.open(!!create, G.cleanCfg({ ...prefs.cfg, ...create }));
+  await r.open(!!create, G.cleanCfg({ ...prefs.cfg, lang: L(), ...create }));
   stayAwake();
 }
 
@@ -101,7 +104,7 @@ function onRoom() {
   pen?.off(); pen = null;
   const mine = r && ['kolejka', 'rysowanie'].includes(S.phase) && G.turnOf(r) === room.me;
   if (mine || S.phase === 'karty' || S.phase === 'glosowanie') navigator.vibrate?.(mine ? [60, 60, 60] : 40);
-  document.title = mine ? 'Twoja kolej!' : S.phase === 'glosowanie' ? 'Głosowanie' : TITLE;
+  document.title = mine ? T('Twoja kolej!') : S.phase === 'glosowanie' ? T('Głosowanie') : TITLE;
   scrollTo(0, 0);
 }
 
@@ -122,36 +125,36 @@ function toast(t) { ui.toast = t; clearTimeout(toastT); toastT = setTimeout(() =
 
 const person = (id) => {
   const p = room.S.ps.find((x) => x.id === id) || room.S.r?.who[id];
-  return p || { name: 'Ktoś', c: 19 };
+  return p || { name: T('Ktoś'), c: 19 };
 };
 const ava = (p, cls = '') => `<span class="ava ${cls}" style="--c:${INK[p.c % 20]}">${esc([...p.name][0]?.toUpperCase() || '?')}</span>`;
-const pl = (n, a, b, c) => (n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c);
+const pl = (n, a, b, c) => (L() === 'en' ? T(n === 1 ? a : c) : n === 1 ? a : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? b : c);
 const secs = (n) => (n === 0 ? 'bez limitu' : n < 120 ? `${n} s` : n % 60 ? `${Math.floor(n / 60)} min ${n % 60} s` : `${n / 60} min`);
 
 const BALL = '<img class="ball" src="img/kula.webp" width="180" height="180" alt="">';
 
 const bar = (title, back, extra = '') => `<header class="bar">
-  <button class="icon" data-do="${back}" aria-label="Wróć"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="icon" data-do="${back}" aria-label="${T('Wróć')}"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
   <h1>${title}</h1>${extra || '<span class="icon"></span>'}</header>`;
 
 const tile = (attr, emo, title, desc, cls = '') => `<button class="menu ${cls}" ${attr}><span><b>${title}</b><small>${desc}</small></span><i aria-hidden="true">${emo}</i></button>`;
 
 /** Co impostor wie o haśle, jako pary [etykieta, wartość]. */
 const clues = (c, nameOf) => [
-  c.cat && ['Kategoria', c.cat],
-  c.hints?.length && [c.hints.length > 1 ? 'Skojarzenia' : 'Skojarzenie', c.hints.join(', ')],
-  c.first && ['Pierwsza litera', c.first],
-  c.len && ['Liczba liter', c.len],
-  c.mates && ['Razem z Tobą', c.mates.length ? c.mates.map(nameOf).join(', ') : 'nikt'],
+  c.cat && [T('Kategoria'), catName(c.cat, c.lang)],
+  c.hints?.length && [c.hints.length > 1 ? T('Skojarzenia') : T('Skojarzenie'), c.hints.join(', ')],
+  c.first && [T('Pierwsza litera'), c.first],
+  c.len && [T('Liczba liter'), c.len.length > 1 ? T('{0} słowa: {1}', c.len.length, c.len.join(' + ')) : c.len[0]],
+  c.mates && [T('Razem z Tobą'), c.mates.length ? c.mates.map(nameOf).join(', ') : T('nikt')],
 ].filter(Boolean);
-const clueList = (list) => (list.length ? `<dl>${list.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : '<p>Nie dostajesz żadnej wskazówki.</p>');
+const clueList = (list) => (list.length ? `<dl>${list.map(([a, b]) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>` : `<p>${T('Nie dostajesz żadnej wskazówki.')}</p>`);
 
 /** Karta z hasłem: przytrzymaj albo stuknij, żeby odkryć. */
 function card(c, on, nameOf) {
-  if (!c) return '<div class="card off" data-k="card"><p>Czekam na kartę…</p></div>';
-  if (!on) return `<button class="card off" data-k="card" data-hold>${BALL}<p>Przytrzymaj, żeby odkryć kartę</p></button>`;
-  if (c.imp) return `<button class="card imp" data-k="card" data-hold><i>🤥</i><strong>Jesteś impostorem</strong>${clueList(clues(c, nameOf))}</button>`;
-  return `<button class="card lit" data-k="card" data-hold><i>🤫</i><p>Twoje hasło</p><strong class="${c.word.length > 12 ? 'long' : ''}">${esc(c.word)}</strong><p class="cat">${esc(c.cat)}</p></button>`;
+  if (!c) return `<div class="card off" data-k="card"><p>${T('Czekam na kartę…')}</p></div>`;
+  if (!on) return `<button class="card off" data-k="card" data-hold>${BALL}<p>${T('Przytrzymaj, żeby odkryć kartę')}</p></button>`;
+  if (c.imp) return `<button class="card imp" data-k="card" data-hold><i>🤥</i><strong>${T('Jesteś impostorem')}</strong>${clueList(clues(c, nameOf))}</button>`;
+  return `<button class="card lit" data-k="card" data-hold><i>🤫</i><p>${T('Twoje hasło')}</p><strong class="${c.word.length > 12 ? 'long' : ''}">${esc(c.word)}</strong><p class="cat">${esc(catName(c.cat, c.lang))}</p></button>`;
 }
 
 /* ------------------------------------------------------------ ustawienia: lista wierszy, każdy otwiera swój panel */
@@ -163,71 +166,74 @@ const sw = (key, val, label, note) => `<label class="row sw"><div><span class="l
 
 const ALL = CATS.map((c) => c.id);
 const SAFE = ALL.filter((x) => x !== 'spicy');
-const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} i ${a.at(-1)}` : a[0] || '');
+const list = (a) => (a.length > 1 ? a.slice(0, -1).join(', ') + T(' i ') + a.at(-1) : a[0] || '');
 
-const near = () => (D ? 'Na głos' : 'Obok siebie'), far = () => (D ? 'Na piśmie' : 'Na odległość');
+const near = () => (D ? T('Na głos') : T('Obok siebie')), far = () => (D ? T('Na piśmie') : T('Na odległość'));
 const SUM = {
-  mode: (c) => `${c.style === 'blisko' ? near() : far()}, ${c.kind === 'rysunek' ? 'rysowanie' : 'słowa'}`,
+  mode: (c) => `${c.style === 'blisko' ? near() : far()}, ${T(c.kind === 'rysunek' ? 'rysowanie' : 'słowa')}`,
   cats: (c) => {
     const n = c.cats.length;
-    if (!n) return 'Nic nie wybrano';
-    if (SAFE.every((x) => c.cats.includes(x))) return `Wszystkie${c.cats.includes('spicy') ? ', także 18+' : ''}`;
-    const names = c.cats.map((id) => (id === CUSTOM.id ? CUSTOM : CATS.find((x) => x.id === id)).name);
-    return n <= 3 ? names.join(', ') : `${names.slice(0, 2).join(', ')} i ${n - 2} ${pl(n - 2, 'inna', 'inne', 'innych')}`;
+    if (!n) return T('Nic nie wybrano');
+    if (SAFE.every((x) => c.cats.includes(x))) return T('Wszystkie') + (c.cats.includes('spicy') ? T(', także 18+') : '');
+    const names = c.cats.map((id) => catName(id, c.lang));
+    return n <= 3 ? names.join(', ') : T('{0} i {1} {2}', names.slice(0, 2).join(', '), n - 2, pl(n - 2, 'inna', 'inne', 'innych'));
   },
-  imps: (c, n) => (c.chaos ? (c.rare ? `${G.impsFor(c, Math.max(n, 3))}, czasem losowo` : 'Losowo, od zera do wszystkich') : `${G.impsFor(c, Math.max(n, 3))}${c.imps ? '' : ' (dobrane do liczby osób)'}`),
+  imps: (c, n) => (c.chaos ? (c.rare ? G.impsFor(c, Math.max(n, 3)) + T(', czasem losowo') : T('Losowo, od zera do wszystkich')) : `${G.impsFor(c, Math.max(n, 3))}${c.imps ? '' : T(' (dobrane do liczby osób)')}`),
   see: (c) => {
     const s = c.see;
-    if (s.other) return 'Inne hasło i o tym nie wie';
-    const a = [s.cat && 'kategorię', s.assoc === 1 && 'skojarzenie', s.assoc === 2 && 'dwa skojarzenia', s.first && 'pierwszą literę', s.len && 'liczbę liter', s.mates && 'innych impostorów'].filter(Boolean);
+    if (s.other) return T('Inne hasło i o tym nie wie');
+    const a = [s.cat && T('kategorię'), s.assoc === 1 && 'skojarzenie', s.assoc === 2 && T('dwa skojarzenia'), s.first && T('pierwszą literę'), s.len && T('liczbę liter'), s.mates && T('innych impostorów')].filter(Boolean);
     const t = list(a);
-    return t ? t[0].toUpperCase() + t.slice(1) : 'Nic';
+    return t ? t[0].toUpperCase() + t.slice(1) : T('Nic');
   },
-  time: (c, n, on) => `${on && (c.style === 'zdalnie' || c.kind === 'rysunek') ? `${secs(c.turn)} na ruch, ` : ''}${c.disc ? `${secs(c.disc)} na ${on ? 'głosowanie' : 'rozmowę'}` : `${on ? 'głosowanie' : 'rozmowa'} bez limitu`}`,
+  time: (c, n, on) => `${on && (c.style === 'zdalnie' || c.kind === 'rysunek') ? T('{0} na ruch, ', secs(c.turn)) : ''}${c.disc ? T(on ? '{0} na głosowanie' : '{0} na rozmowę', secs(c.disc)) : T(on ? T('głosowanie bez limitu') : T('rozmowa bez limitu'))}`,
 };
 
+const langSeg = () => `<div class="lang" role="group" aria-label="Język / Language">${[['pl', 'PL'], ['en', 'EN']].map(([v, t]) => `<button data-lang="${v}" aria-pressed="${L() === v}" lang="${v}" aria-label="${v === 'pl' ? 'Polski' : 'English'}">${t}</button>`).join('')}</div>`;
 function setRows(cfg, n, online, edit) {
   const r = (k, emo, label) => {
-    const inner = `<i aria-hidden="true">${emo}</i><span><b>${label}</b><small>${esc(SUM[k](cfg, n, online))}</small></span>`;
+    const inner = `<i aria-hidden="true">${emo}</i><span><b>${label}</b><small>${k === 'cats' && cfg.lang !== L() ? `${cfg.lang === 'en' ? 'English' : 'Polski'}: ` : ''}${esc(SUM[k](cfg, n, online))}</small></span>`;
     return edit ? `<button class="opt" data-do="sheet" data-s="${k}">${inner}<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>` : `<div class="opt">${inner}</div>`;
   };
-  return `<section class="panel opts">${online ? r('mode', '🎮', 'Tryb gry') : ''}${r('cats', '🗂️', 'Kategorie')}${r('imps', '🕵️', 'Impostorzy')}${r('see', '👀', 'Co widzi impostor')}${r('time', '⏱️', 'Czas')}
-    ${online ? (edit ? `<label class="opt"><i aria-hidden="true">🎯</i><span><b>Ostatnia szansa</b><small>Złapany impostor może zgadnąć hasło i wygrać</small></span><input type="checkbox" data-sw="last" ${cfg.last ? 'checked' : ''}></label>`
-    : `<div class="opt"><i aria-hidden="true">🎯</i><span><b>Ostatnia szansa</b><small>${cfg.last ? 'Złapany impostor może zgadnąć hasło' : 'Wyłączona'}</small></span></div>`) : ''}</section>`;
+  return `<section class="panel opts">${online ? r('mode', '🎮', T('Tryb gry')) : ''}${r('cats', '🗂️', T('Kategorie'))}${r('imps', '🕵️', T('Impostorzy'))}${r('see', '👀', T('Co widzi impostor'))}${r('time', '⏱️', T('Czas'))}
+    ${online ? (edit ? `<label class="opt"><i aria-hidden="true">🎯</i><span><b>${T('Ostatnia szansa')}</b><small>${T('Złapany impostor może zgadnąć hasło i wygrać')}</small></span><input type="checkbox" data-sw="last" ${cfg.last ? 'checked' : ''}></label>`
+    : `<div class="opt"><i aria-hidden="true">🎯</i><span><b>${T('Ostatnia szansa')}</b><small>${cfg.last ? T('Złapany impostor może zgadnąć hasło') : T('Wyłączona')}</small></span></div>`) : ''}
+    <div class="opt"><i aria-hidden="true">🌐</i><span><b>${T('Język')}</b><small>${T('Tylko na tym urządzeniu')}</small></span>${langSeg()}</div></section>`;
 }
 
 const SHEET = {
-  mode: (c) => `<h2>Tryb gry</h2>
-    <div class="tiles">${[['style', 'blisko', D ? '🎙️' : '👥', near(), D ? 'Mówicie na kanale' : 'Mówicie na głos'], ['style', 'zdalnie', D ? '⌨️' : '📡', far(), 'Piszecie, jest czat'], ['kind', 'slowa', '💬', 'Słowa', 'Jedno słowo w kolejce'], ['kind', 'rysunek', '🎨', 'Rysowanie', 'Wspólna kartka']]
+  mode: (c) => `<h2>${T('Tryb gry')}</h2>
+    <div class="tiles">${[['style', 'blisko', D ? '🎙️' : '👥', near(), D ? T('Mówicie na kanale') : T('Mówicie na głos')], ['style', 'zdalnie', D ? '⌨️' : '📡', far(), T('Piszecie, jest czat')], ['kind', 'slowa', '💬', T('Słowa'), T('Jedno słowo w kolejce')], ['kind', 'rysunek', '🎨', T('Rysowanie'), T('Wspólna kartka')]]
     .map(([k, v, e, t, d]) => `<button class="pickt" data-set="${k}" data-v='"${v}"' aria-pressed="${c[k] === v}"><i>${e}</i><b>${t}</b><small>${d}</small></button>`).join('')}</div>
-    ${c.kind === 'rysunek' ? sw('oneLine', c.oneLine, 'Tylko jedna kreska', 'Każdy dorysowuje jedno pociągnięcie') : ''}`,
+    ${c.kind === 'rysunek' ? sw('oneLine', c.oneLine, T('Tylko jedna kreska'), T('Każdy dorysowuje jedno pociągnięcie')) : ''}`,
   cats: (c) => {
     const own = parseCustom(c.custom).length, n = G.wordPool(c).length;
-    return `<h2>Kategorie</h2><p class="sub">${n} ${pl(n, 'hasło', 'hasła', 'haseł')} w puli</p>
-      <div class="three"><button class="btn sm" data-do="cats-all">Wszystkie</button><button class="btn sm" data-do="cats-none">Żadne</button><button class="btn sm" data-do="cats-rand">Losuj 5</button></div>
-      <div class="cats">${[...CATS, CUSTOM].map((x) => `<button class="cat" data-cat="${x.id}" aria-pressed="${c.cats.includes(x.id)}"><i>${x.icon}</i><span>${x.name}${x.id === CUSTOM.id && own ? ` (${own})` : ''}</span></button>`).join('')}</div>
-      ${c.cats.includes(CUSTOM.id) ? `<label class="field" data-k="own"><span class="lab">Wasze hasła, po jednym w wierszu</span><small>Skojarzenia dla impostora możesz dopisać po kresce, np. Kraków | smok | obwarzanek</small>
-        <textarea id="custom" rows="5" placeholder="ciocia Basia | imieniny">${esc(c.custom)}</textarea></label>` : ''}`;
+    return `<h2>${T('Kategorie')}</h2><p class="sub">${T('{0} {1} w puli', n, pl(n, 'hasło', 'hasła', 'haseł'))}</p>
+      ${row(T('Język haseł'), seg('lang', c.lang, [['pl', 'Polski'], ['en', 'English']]))}
+      <div class="three"><button class="btn sm" data-do="cats-all">${T('Wszystkie')}</button><button class="btn sm" data-do="cats-none">${T('Żadne')}</button><button class="btn sm" data-do="cats-rand">${T('Losuj 5')}</button></div>
+      <div class="cats">${[...(WORDS[c.lang] || CATS), CUSTOM].map((x) => `<button class="cat" data-cat="${x.id}" aria-pressed="${c.cats.includes(x.id)}"><i>${x.icon}</i><span>${catName(x.id, c.lang)}${x.id === CUSTOM.id && own ? ` (${own})` : ''}</span></button>`).join('')}</div>
+      ${c.cats.includes(CUSTOM.id) ? `<label class="field" data-k="own"><span class="lab">${T('Wasze hasła, po jednym w wierszu')}</span><small>${T('Skojarzenia dla impostora możesz dopisać po kresce, np. Kraków | smok | obwarzanek')}</small>
+        <textarea id="custom" rows="5" placeholder="${T('ciocia Basia | imieniny')}">${esc(c.custom)}</textarea></label>` : ''}`;
   },
   imps: (c, n) => {
     const m = G.maxImps(Math.max(n, 3));
-    return `<h2>Impostorzy</h2>
-      ${row('Ilu impostorów', seg('imps', Math.min(c.imps, m), [[0, `Auto (${G.autoImps(Math.max(n, 3))})`], ...Array.from({ length: Math.min(5, m) }, (_, i) => [i + 1, i + 1])]), m === 1 ? 'Więcej niż jeden dopiero od 5 osób' : '')}
-      ${sw('chaos', c.chaos, 'Specjalne przypadki', 'Liczba impostorów jest losowa: może nie być żadnego, a mogą być wszyscy')}
-      ${c.chaos ? row('Jak często', seg('rare', c.rare, [[false, 'W każdej rundzie'], [true, 'Czasem']]), 'W głosowaniu pojawi się odpowiedź „Nie ma impostora”') : ''}`;
+    return `<h2>${T('Impostorzy')}</h2>
+      ${row(T('Ilu impostorów'), seg('imps', Math.min(c.imps, m), [[0, `Auto (${G.autoImps(Math.max(n, 3))})`], ...Array.from({ length: Math.min(5, m) }, (_, i) => [i + 1, i + 1])]), m === 1 ? T('Więcej niż jeden dopiero od 5 osób') : '')}
+      ${sw('chaos', c.chaos, T('Specjalne przypadki'), T('Liczba impostorów jest losowa: może nie być żadnego, a mogą być wszyscy'))}
+      ${c.chaos ? row(T('Jak często'), seg('rare', c.rare, [[false, T('W każdej rundzie')], [true, T('Czasem')]]), T('W głosowaniu pojawi się odpowiedź „Nie ma impostora”')) : ''}`;
   },
   see: (c) => {
-    const s = c.see, d = { word: 'hot dog', cat: 'Jedzenie', hints: ['stacja', 'bułka'], imps: ['x', 'y'], fake: s.other ? { x: 'hamburger' } : null };
-    return `<h2>Co widzi impostor</h2>
-      <div class="tiles"><button class="pickt" data-see="other" data-v="false" aria-pressed="${!s.other}"><i>🤥</i><b>Wie, kim jest</b><small>Nie zna hasła, dostaje wskazówki</small></button><button class="pickt" data-see="other" data-v="true" aria-pressed="${s.other}"><i>🫣</i><b>Nic nie wie</b><small>Dostaje podobne, ale inne hasło</small></button></div>
-      ${s.other ? '' : `${sw('see.cat', s.cat, 'Kategoria')}
-      ${row('Skojarzenia', `<div class="seg" role="group">${[[0, 'Brak'], [1, 'Jedno'], [2, 'Dwa']].map(([v, t]) => `<button data-see="assoc" data-v="${v}" aria-pressed="${s.assoc === v}">${t}</button>`).join('')}</div>`)}
-      ${sw('see.first', s.first, 'Pierwsza litera hasła')}${sw('see.len', s.len, 'Liczba liter')}${sw('see.mates', s.mates, 'Pozostali impostorzy', 'Gdy jest ich więcej, znają się nawzajem')}`}
-      <div class="demo"><small>Karta impostora, gdy hasło to „hot dog”</small>${card(G.cardFor(c, d, 'x'), true, () => 'Ola').replace('<button', '<div').replace('</button>', '</div>').replace(' data-hold', '').replace('data-k="card"', '')}</div>`;
+    const s = c.see, d = { word: 'hot dog', cat: 'jedzenie', hints: L() === 'en' ? ['stadium', 'bun'] : ['stacja', 'bułka'], imps: ['x', 'y'], fake: s.other ? { x: 'hamburger' } : null };
+    return `<h2>${T('Co widzi impostor')}</h2>
+      <div class="tiles"><button class="pickt" data-see="other" data-v="false" aria-pressed="${!s.other}"><i>🤥</i><b>${T('Wie, kim jest')}</b><small>${T('Nie zna hasła, dostaje wskazówki')}</small></button><button class="pickt" data-see="other" data-v="true" aria-pressed="${s.other}"><i>🫣</i><b>${T('Nic nie wie')}</b><small>${T('Dostaje podobne, ale inne hasło')}</small></button></div>
+      ${s.other ? '' : `${sw('see.cat', s.cat, T('Kategoria'))}
+      ${row(T('Skojarzenia'), `<div class="seg" role="group">${[[0, T('Brak')], [1, T('Jedno')], [2, T('Dwa')]].map(([v, t]) => `<button data-see="assoc" data-v="${v}" aria-pressed="${s.assoc === v}">${t}</button>`).join('')}</div>`)}
+      ${sw('see.first', s.first, T('Pierwsza litera hasła'))}${sw('see.len', s.len, T('Liczba liter'))}${sw('see.mates', s.mates, T('Pozostali impostorzy'), T('Gdy jest ich więcej, znają się nawzajem'))}`}
+      <div class="demo"><small>${T('Karta impostora, gdy hasło to „hot dog”')}</small>${card(G.cardFor(c, d, 'x'), true, () => 'Ola').replace('<button', '<div').replace('</button>', '</div>').replace(' data-hold', '').replace('data-k="card"', '')}</div>`;
   },
-  time: (c, n, online) => `<h2>Czas</h2>
-    ${online && (c.style === 'zdalnie' || c.kind === 'rysunek') ? row('Na jeden ruch', seg('turn', c.turn, [15, 30, 45, 60, 90].map((x) => [x, secs(x)]))) : ''}
-    ${row(online ? 'Na rozmowę i głosowanie' : 'Na rozmowę', seg('disc', c.disc, [0, 30, 60, 90, 120, 180, 300].map((x) => [x, x ? secs(x) : 'Bez limitu'])))}`,
+  time: (c, n, online) => `<h2>${T('Czas')}</h2>
+    ${online && (c.style === 'zdalnie' || c.kind === 'rysunek') ? row(T('Na jeden ruch'), seg('turn', c.turn, [15, 30, 45, 60, 90].map((x) => [x, secs(x)]))) : ''}
+    ${row(online ? T('Na rozmowę i głosowanie') : T('Na rozmowę'), seg('disc', c.disc, [0, 30, 60, 90, 120, 180, 300].map((x) => [x, x ? secs(x) : T('Bez limitu')])))}`,
 };
 
 const cfgNow = () => (ui.view === 'lokalnie' ? local.cfg : room.S.cfg);
@@ -244,91 +250,91 @@ function setCfg(patch) {
 
 function vHome() {
   if (D) {
-    return `<main class="home"><div class="hero"><span class="cord"></span>${BALL}<h1>${TITLE}</h1><p>Wszyscy znają hasło. Prawie wszyscy.</p></div>
-      <nav class="stack">${tile('data-do="kanal"', '🎉', 'Wejdź do gry', 'Pokój tego kanału', 'main')}${tile('data-do="zasady"', '❓', 'Jak grać?', 'Zasady w minutę')}</nav></main>`;
+    return `<main class="home">${langSeg()}<div class="hero"><span class="cord"></span>${BALL}<h1>${TITLE}</h1><p>${T('Wszyscy znają hasło. Prawie wszyscy.')}</p></div>
+      <nav class="stack">${tile('data-do="kanal"', '🎉', T('Wejdź do gry'), T('Pokój tego kanału'), 'main')}${tile('data-do="zasady"', '❓', T('Jak grać?'), T('Zasady w minutę'))}</nav></main>`;
   }
   const last = mem.get('ostatni', null);
   const back = last && Date.now() - last.t < 12 * 3600e3 ? last.code : null;
-  return `<main class="home"><div class="hero"><span class="cord"></span>${BALL}<h1>Impostor</h1><p>Wszyscy znają hasło. Prawie wszyscy.</p></div>
+  return `<main class="home">${langSeg()}<div class="hero"><span class="cord"></span>${BALL}<h1>${T('Impostor')}</h1><p>${T('Wszyscy znają hasło. Prawie wszyscy.')}</p></div>
     <nav class="stack">
-      ${back ? tile('data-do="wroc"', '🔁', `Wróć do pokoju ${back}`, 'Twoje miejsce i punkty czekają', 'main') : ''}
-      ${tile('data-do="nowy"', '🎉', 'Załóż pokój', 'Każdy gra na swoim telefonie', back ? '' : 'main')}
-      ${tile('data-do="dolacz"', '🔑', 'Dołącz do pokoju', 'Wpisz kod od znajomych')}
-      ${tile('data-do="lokalnie"', '📱', 'Jeden telefon', 'Podajecie go sobie z ręki do ręki')}
-      ${tile('data-do="zasady"', '❓', 'Jak grać?', 'Zasady w minutę')}
+      ${back ? tile('data-do="wroc"', '🔁', T('Wróć do pokoju {0}', back), T('Twoje miejsce i punkty czekają'), 'main') : ''}
+      ${tile('data-do="nowy"', '🎉', T('Załóż pokój'), T('Każdy gra na swoim telefonie'), back ? '' : 'main')}
+      ${tile('data-do="dolacz"', '🔑', T('Dołącz do pokoju'), T('Wpisz kod od znajomych'))}
+      ${tile('data-do="lokalnie"', '📱', T('Jeden telefon'), T('Podajecie go sobie z ręki do ręki'))}
+      ${tile('data-do="zasady"', '❓', T('Jak grać?'), T('Zasady w minutę'))}
     </nav></main>`;
 }
 
-const vJoin = () => `<main class="mid">${bar('Dołącz do pokoju', 'home')}<form class="stack" data-form="kod">
-  <label class="field"><span class="lab">Kod pokoju</span><input id="kod" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"></label>
-  <label class="field"><span class="lab">Twój nick</span><input id="nick" maxlength="16" autocomplete="nickname" value="${esc(prefs.name)}" placeholder="Jak mają Cię widzieć inni?"></label>
-  <button class="btn main">Wchodzę</button></form></main>`;
+const vJoin = () => `<main class="mid">${bar(T('Dołącz do pokoju'), 'home')}<form class="stack" data-form="kod">
+  <label class="field"><span class="lab">${T('Kod pokoju')}</span><input id="kod" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE"></label>
+  <label class="field"><span class="lab">${T('Twój nick')}</span><input id="nick" maxlength="16" autocomplete="nickname" value="${esc(prefs.name)}" placeholder="${T('Jak mają Cię widzieć inni?')}"></label>
+  <button class="btn main">${T('Wchodzę')}</button></form></main>`;
 
 function vNew() {
   const n = ui.next;
   if (n.step === 1) {
-    return `<main class="mid">${bar('Nowy pokój', 'home')}<h2 class="ask">Jak dziś gracie?</h2><div class="stack">
-      ${tile('data-new="style" data-v="blisko"', '👥', 'Obok siebie', 'Każdy ma swoją kartę w telefonie, mówicie na głos')}
-      ${tile('data-new="style" data-v="zdalnie"', '📡', 'Na odległość', 'Podpowiedzi po kolei, czat i głosowanie')}</div></main>`;
+    return `<main class="mid">${bar(T('Nowy pokój'), 'home')}<h2 class="ask">${T('Jak dziś gracie?')}</h2><div class="stack">
+      ${tile('data-new="style" data-v="blisko"', '👥', T('Obok siebie'), T('Każdy ma swoją kartę w telefonie, mówicie na głos'))}
+      ${tile('data-new="style" data-v="zdalnie"', '📡', T('Na odległość'), T('Podpowiedzi po kolei, czat i głosowanie'))}</div></main>`;
   }
-  return `<main class="mid">${bar('Nowy pokój', 'krok')}<h2 class="ask">Co robicie w swojej kolejce?</h2><div class="stack">
-    ${tile('data-new="kind" data-v="slowa"', '💬', 'Słowa', 'Każdy daje jedno słowo związane z hasłem')}
-    ${tile('data-new="kind" data-v="rysunek"', '🎨', 'Rysowanie', 'Każdy dorysowuje coś na wspólnej kartce')}</div></main>`;
+  return `<main class="mid">${bar(T('Nowy pokój'), 'krok')}<h2 class="ask">${T('Co robicie w swojej kolejce?')}</h2><div class="stack">
+    ${tile('data-new="kind" data-v="slowa"', '💬', T('Słowa'), T('Każdy daje jedno słowo związane z hasłem'))}
+    ${tile('data-new="kind" data-v="rysunek"', '🎨', T('Rysowanie'), T('Każdy dorysowuje coś na wspólnej kartce'))}</div></main>`;
 }
 
-const vWho = () => `<main class="mid"><h2 class="ask">Kim jesteś?</h2><div class="stack">
+const vWho = () => `<main class="mid"><h2 class="ask">${T('Kim jesteś?')}</h2><div class="stack">
   <div class="cats">${ui.people.map((n, i) => `<button class="cat" data-me="${esc(n)}">${ava({ name: n, c: i })}<span>${esc(n)}</span></button>`).join('')}</div>
-  <form class="stack" data-form="nick"><input id="nick" maxlength="16" value="" placeholder="${ui.people.length ? 'albo wpisz inny nick' : 'Twój nick'}" aria-label="Twój nick"><button class="btn">Wchodzę</button></form></div></main>`;
+  <form class="stack" data-form="nick"><input id="nick" maxlength="16" value="" placeholder="${ui.people.length ? T('albo wpisz inny nick') : T('Twój nick')}" aria-label="${T('Twój nick')}"><button class="btn">${T('Wchodzę')}</button></form></div></main>`;
 
-const vName = () => `<main class="mid">${bar(ui.next.create ? 'Nowy pokój' : `Pokój ${ui.next.code}`, 'home')}
-  <h2 class="ask">Jak mają Cię widzieć inni?</h2><form class="stack" data-form="nick">
-  <input id="nick" maxlength="16" autocomplete="nickname" value="${esc(prefs.name)}" placeholder="Twój nick" aria-label="Twój nick">
-  <button class="btn main">${ui.next.create ? 'Załóż pokój' : 'Wchodzę'}</button></form></main>`;
+const vName = () => `<main class="mid">${bar(ui.next.create ? T('Nowy pokój') : T('Pokój {0}', ui.next.code), 'home')}
+  <h2 class="ask">${T('Jak mają Cię widzieć inni?')}</h2><form class="stack" data-form="nick">
+  <input id="nick" maxlength="16" autocomplete="nickname" value="${esc(prefs.name)}" placeholder="${T('Twój nick')}" aria-label="${T('Twój nick')}">
+  <button class="btn main">${ui.next.create ? T('Załóż pokój') : T('Wchodzę')}</button></form></main>`;
 
-const vRules = () => `<main>${bar('Jak grać?', 'home')}
-  <section class="panel text"><h2>🃏 Karty</h2><p>Wszyscy dostają to samo hasło. Impostor go nie zna i musi udawać.</p>
-  <h2>💬 Kolejka</h2><p>Każdy po kolei daje jedną podpowiedź: słowo albo rysunek. Zbyt oczywista pomoże impostorowi, zbyt dziwna rzuci podejrzenie na Ciebie.</p>
-  <h2>🗳️ Głosowanie</h2><p>Po każdej kolejce głosujecie. Wskazujesz podejrzaną osobę albo wybierasz „Gramy dalej”. Przy remisie leci następna kolejka.</p>
-  <h2>🎯 Ostatnia szansa</h2><p>Złapany impostor może jeszcze zgadnąć hasło. Jeśli trafi, wygrywa.</p>
-  <h2>⭐ Specjalne przypadki</h2><p>Po włączeniu liczba impostorów jest losowa. Może nie być żadnego, a mogą nimi być wszyscy.</p>
-  <h2>🏆 Punkty</h2><p>Wygrywa impostor: 2 punkty dla niego. Wygrywa ekipa: 1 punkt dla każdego. Za wskazanie impostora jest dodatkowy punkt.</p>
-  <h2>🔁 Powrót do pokoju</h2><p>Po odświeżeniu albo utracie zasięgu wejdź z tym samym linkiem i wracasz na swoje miejsce. Z innego telefonu wpisz ten sam nick.</p></section>${D ? '' : '<p class="links legal"><a class="link" href="terms-of-service.html">Regulamin</a><a class="link" href="privacy-policy.html">Polityka prywatności</a></p>'}</main>`;
+const vRules = () => `<main>${bar(T('Jak grać?'), 'home')}
+  <section class="panel text"><h2>${T('🃏 Karty')}</h2><p>${T('Wszyscy dostają to samo hasło. Impostor go nie zna i musi udawać.')}</p>
+  <h2>${T('💬 Kolejka')}</h2><p>${T('Każdy po kolei daje jedną podpowiedź: słowo albo rysunek. Zbyt oczywista pomoże impostorowi, zbyt dziwna rzuci podejrzenie na Ciebie.')}</p>
+  <h2>${T('🗳️ Głosowanie')}</h2><p>${T('Po każdej kolejce głosujecie. Wskazujesz podejrzaną osobę albo wybierasz „Gramy dalej”. Przy remisie leci następna kolejka.')}</p>
+  <h2>${T('🎯 Ostatnia szansa')}</h2><p>${T('Złapany impostor może jeszcze zgadnąć hasło. Jeśli trafi, wygrywa.')}</p>
+  <h2>${T('⭐ Specjalne przypadki')}</h2><p>${T('Po włączeniu liczba impostorów jest losowa. Może nie być żadnego, a mogą nimi być wszyscy.')}</p>
+  <h2>${T('🏆 Punkty')}</h2><p>${T('Wygrywa impostor: 2 punkty dla niego. Wygrywa ekipa: 1 punkt dla każdego. Za wskazanie impostora jest dodatkowy punkt.')}</p>
+  <h2>${T('🔁 Powrót do pokoju')}</h2><p>${T('Po odświeżeniu albo utracie zasięgu wejdź z tym samym linkiem i wracasz na swoje miejsce. Z innego telefonu wpisz ten sam nick.')}</p></section>${D ? '' : `<p class="links legal"><a class="link" href="terms-of-service.html">${T('Regulamin')}</a><a class="link" href="privacy-policy.html">${T('Polityka prywatności')}</a></p>`}</main>`;
 
 /* ------------------------------------------------------------ ekrany: pokój */
 
 function vRoom() {
   const S = room.S;
   if (room.status === 'odmowa') {
-    const t = { ban: 'Gospodarz wyprosił Cię z tego pokoju.', pelny: `W pokoju jest już ${G.MAX} osób.` }[room.why];
-    return `<main class="mid">${bar(`Pokój ${room.code}`, 'home')}<div class="empty"><p>${t}</p><button class="btn main" data-do="nowy">Załóż własny pokój</button></div></main>`;
+    const t = { ban: T('Gospodarz wyprosił Cię z tego pokoju.'), pelny: T('W pokoju jest już {0} osób.', G.MAX) }[room.why];
+    return `<main class="mid">${bar(T('Pokój {0}', room.code), 'home')}<div class="empty"><p>${t}</p><button class="btn main" data-do="nowy">${T('Załóż własny pokój')}</button></div></main>`;
   }
   if (room.status === 'pusto') {
-    return `<main class="mid">${bar(`Pokój ${room.code}`, 'home')}<div class="empty">${BALL}<h2>Nikogo tu teraz nie ma</h2>
-      <p>Sprawdź kod albo otwórz pokój na nowo. Kod i link zostaną te same, a gdy ktoś wejdzie, zobaczysz go od razu.</p>
-      <button class="btn main" data-do="otworz">Otwórz pokój ${room.code}</button></div></main>`;
+    return `<main class="mid">${bar(T('Pokój {0}', room.code), 'home')}<div class="empty">${BALL}<h2>${T('Nikogo tu teraz nie ma')}</h2>
+      <p>${T('Sprawdź kod albo otwórz pokój na nowo. Kod i link zostaną te same, a gdy ktoś wejdzie, zobaczysz go od razu.')}</p>
+      <button class="btn main" data-do="otworz">${T('Otwórz pokój {0}', room.code)}</button></div></main>`;
   }
   if (!S || room.status !== 'gra') {
     const slow = Date.now() - ui.t0 > 9000 && !room.links;
-    return `<main class="mid">${bar(`Pokój ${room.code}`, 'home')}<div class="empty">${BALL}<p>${slow ? 'Nie mogę się połączyć. Sprawdź internet. Próbuję dalej…' : room.links ? 'Szukam pokoju…' : 'Łączę…'}</p></div></main>`;
+    return `<main class="mid">${bar(T('Pokój {0}', room.code), 'home')}<div class="empty">${BALL}<p>${slow ? T('Nie mogę się połączyć. Sprawdź internet. Próbuję dalej…') : room.links ? T('Szukam pokoju…') : T('Łączę…')}</p></div></main>`;
   }
   const boss = S.boss === room.me;
   const inR = S.r?.order.includes(room.me);
   const body = { lobby: vLobby, karty: vCards, kolejka: vTurns, rysowanie: vDraw, rozmowa: vTalk, glosowanie: vVote, ostatnia: vLast, wynik: vResult }[S.phase](S, boss, inR);
   const chat = S.cfg.style === 'zdalnie' && S.phase !== 'karty';
-  return `<main class="room ${chat ? 'with-chat' : ''}">${bar(`Pokój ${room.code}`, 'ask-leave', `<button class="icon" data-do="invite" aria-label="Zaproś"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c.6-4 3.4-6 7-6s6.4 2 7 6M19 7v6M16 10h6"/></svg></button>`)}
-    ${room.links ? '' : '<p class="note bad" data-k="net">Brak połączenia. Łączę ponownie…</p>'}
-    ${S.r && !inR && S.phase !== 'wynik' ? '<p class="note" data-k="spec">Ta runda już trwa. Wchodzisz od następnej.</p>' : ''}
+  return `<main class="room ${chat ? 'with-chat' : ''}">${bar(T('Pokój {0}', room.code), 'ask-leave', `<button class="icon" data-do="invite" aria-label="${T('Zaproś')}"><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c.6-4 3.4-6 7-6s6.4 2 7 6M19 7v6M16 10h6"/></svg></button>`)}
+    ${room.links ? '' : `<p class="note bad" data-k="net">${T('Brak połączenia. Łączę ponownie…')}</p>`}
+    ${S.r && !inR && S.phase !== 'wynik' ? `<p class="note" data-k="spec">${T('Ta runda już trwa. Wchodzisz od następnej.')}</p>` : ''}
     <div class="stage" data-k="stage-${S.phase}">${body}</div>${chat ? vChat(S) : ''}</main>`;
 }
 
 const people = (S, boss) => `<ul class="people">${S.ps.map((p) => `<li data-k="${p.id}" class="${p.on ? '' : 'gone'}">${ava(p)}<span><b>${esc(p.name)}</b>
-  <small>${[p.on ? '' : 'poza zasięgiem', p.id === S.boss ? 'gospodarz' : '', p.id === room.me ? 'to Ty' : '', p.score ? `${p.score} pkt` : ''].filter(Boolean).join(', ')}</small></span>
-  ${boss && p.id !== room.me ? `<button class="icon sm" data-do="kick" data-id="${p.id}" aria-label="Wyproś: ${esc(p.name)}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}</li>`).join('')}</ul>`;
+  <small>${[p.on ? '' : T('poza zasięgiem'), p.id === S.boss ? T('gospodarz') : '', p.id === room.me ? T('to Ty') : '', p.score ? T('{0} pkt', p.score) : ''].filter(Boolean).join(', ')}</small></span>
+  ${boss && p.id !== room.me ? `<button class="icon sm" data-do="kick" data-id="${p.id}" aria-label="${T('Wyproś: {0}', esc(p.name))}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>` : ''}</li>`).join('')}</ul>`;
 
 function invite() {
   const url = roomUrl();
-  return `<section class="invite"><div class="codebig" aria-label="Kod pokoju">${[...room.code].map((c) => `<span>${c}</span>`).join('')}</div>
-    <div class="two"><button class="btn" data-do="share">${D ? 'Zaproś na kanał' : navigator.share && matchMedia('(pointer:coarse)').matches ? 'Wyślij link' : 'Kopiuj link'}</button><button class="btn" data-do="qr">${ui.qr ? 'Ukryj kod QR' : 'Kod QR'}</button></div>
+  return `<section class="invite"><div class="codebig" aria-label="${T('Kod pokoju')}">${[...room.code].map((c) => `<span>${c}</span>`).join('')}</div>
+    <div class="two"><button class="btn" data-do="share">${D ? T('Zaproś na kanał') : navigator.share && matchMedia('(pointer:coarse)').matches ? T('Wyślij link') : T('Kopiuj link')}</button><button class="btn" data-do="qr">${ui.qr ? T('Ukryj kod QR') : T('Kod QR')}</button></div>
     ${ui.qr ? `<div class="qr" data-k="qr" data-keep data-url="${esc(url)}"></div>` : ''}</section>`;
 }
 
@@ -336,30 +342,30 @@ function vLobby(S, boss) {
   const on = S.ps.filter((p) => p.on).length;
   const pool = G.wordPool(S.cfg).length;
   return `${invite()}
-    <section><div class="head"><h2>Gracze</h2><span>${on} z ${G.MAX}</span>${boss && S.ps.some((p) => p.score) ? '<button class="link" data-do="zero">Wyzeruj punkty</button>' : ''}</div>${people(S, boss)}</section>
-    <section><div class="head"><h2>Ustawienia</h2></div>${setRows(S.cfg, on, true, boss)}</section>
-    <div class="sticky">${boss ? `<button class="btn main" data-do="start" ${on < G.MIN || !pool ? 'disabled' : ''}>${on < G.MIN ? `Czekam na graczy (${on} z ${G.MIN})` : !pool ? 'Wybierz kategorię' : 'Zaczynamy!'}</button>` : `<p class="wait">Grę zaczyna ${esc(person(S.boss).name)}</p>`}</div>`;
+    <section><div class="head"><h2>${T('Gracze')}</h2><span>${T('{0} z {1}', on, G.MAX)}</span>${boss && S.ps.some((p) => p.score) ? `<button class="link" data-do="zero">${T('Wyzeruj punkty')}</button>` : ''}</div>${people(S, boss)}</section>
+    <section><div class="head"><h2>${T('Ustawienia')}</h2></div>${setRows(S.cfg, on, true, boss)}</section>
+    <div class="sticky">${boss ? `<button class="btn main" data-do="start" ${on < G.MIN || !pool ? 'disabled' : ''}>${on < G.MIN ? T('Czekam na graczy ({0} z {1})', on, G.MIN) : !pool ? T('Wybierz kategorię') : T('Zaczynamy!')}</button>` : `<p class="wait">${T('Grę zaczyna {0}', esc(person(S.boss).name))}</p>`}</div>`;
 }
 
 const timer = (S) => (S.r?.end ? `<div class="timer" data-k="timer" data-end="${S.r.end}"><i></i><span></span></div>` : '');
-const countImps = (S) => (S.cfg.see.other ? 'Ktoś może mieć inne hasło niż reszta' : S.r.k === null ? 'Impostorów może być zero, kilku albo wszyscy' : `${S.r.k} ${pl(S.r.k, 'impostor', 'impostorów', 'impostorów')} na ${S.r.order.length} ${pl(S.r.order.length, 'osobę', 'osoby', 'osób')}`);
+const countImps = (S) => (S.cfg.see.other ? T('Ktoś może mieć inne hasło niż reszta') : S.r.k === null ? T('Impostorów może być zero, kilku albo wszyscy') : T('{0} {1} na {2} {3}', S.r.k, pl(S.r.k, 'impostor', 'impostorów', 'impostorów'), S.r.order.length, pl(S.r.order.length, 'osobę', 'osoby', 'osób')));
 const nameOf = (id) => person(id).name;
 const strip = () => {
   const c = room.card;
   if (!c) return '';
-  if (!ui.on) return '<button class="strip" data-hold data-k="strip"><b>Pokaż moją kartę</b></button>';
-  return c.imp ? `<button class="strip imp" data-hold data-k="strip"><b>Jesteś impostorem</b><span>${clues(c, nameOf).map(([a, b]) => `${a}: ${esc(b)}`).join('<br>')}</span></button>`
-    : `<button class="strip lit" data-hold data-k="strip"><b>${esc(c.word)}</b><span>${esc(c.cat)}</span></button>`;
+  if (!ui.on) return `<button class="strip" data-hold data-k="strip"><b>${T('Pokaż moją kartę')}</b></button>`;
+  return c.imp ? `<button class="strip imp" data-hold data-k="strip"><b>${T('Jesteś impostorem')}</b><span>${clues(c, nameOf).map(([a, b]) => `${a}: ${esc(b)}`).join('<br>')}</span></button>`
+    : `<button class="strip lit" data-hold data-k="strip"><b>${esc(c.word)}</b><span>${esc(catName(c.cat, c.lang))}</span></button>`;
 };
-const lapHead = (S, t) => `<div class="title"><h2>${t}</h2><p>${S.r.note ? (S.r.note === 'remis' ? 'Remis w głosowaniu. ' : 'Gramy dalej. ') : ''}Kolejka ${S.r.lap}. ${countImps(S)}.</p></div>`;
+const lapHead = (S, t) => `<div class="title"><h2>${t}</h2><p>${S.r.note ? (S.r.note === 'remis' ? T('Remis w głosowaniu. ') : T('Gramy dalej. ')) : ''}${T('Kolejka {0}. {1}.', S.r.lap, countImps(S))}</p></div>`;
 
 function vCards(S, boss, inR) {
   const r = S.r;
   const ready = r.ready.includes(room.me) || room.waiting?.('gotowe');
   const left = r.order.filter((id) => !r.ready.includes(id) && !r.gone.includes(id));
-  return `<div class="title"><h2>Twoja karta</h2><p>${countImps(S)}</p></div>${inR ? card(room.card, ui.on, nameOf) : ''}
-    <div class="sticky">${timer(S)}${inR && !ready ? `<button class="btn main" data-do="gotowe" ${ui.seen === r.id ? '' : 'disabled'}>${ui.seen === r.id ? 'Gotowe' : 'Najpierw sprawdź kartę'}</button>`
-    : `<p class="wait">Czekamy: ${esc(left.map(nameOf).join(', '))}</p>${boss ? '<button class="link" data-do="dalej">Zacznij bez czekania</button>' : ''}`}</div>`;
+  return `<div class="title"><h2>${T('Twoja karta')}</h2><p>${countImps(S)}</p></div>${inR ? card(room.card, ui.on, nameOf) : ''}
+    <div class="sticky">${timer(S)}${inR && !ready ? `<button class="btn main" data-do="gotowe" ${ui.seen === r.id ? '' : 'disabled'}>${ui.seen === r.id ? T('Gotowe') : T('Najpierw sprawdź kartę')}</button>`
+    : `<p class="wait">${T('Czekamy: {0}', esc(left.map(nameOf).join(', ')))}</p>${boss ? `<button class="link" data-do="dalej">${T('Zacznij bez czekania')}</button>` : ''}`}</div>`;
 }
 
 function order(S) {
@@ -372,15 +378,15 @@ function hints(S) {
   if (!r.words.length) return '';
   return `<ul class="said panel">${r.order.map((id) => {
     const w = r.words.filter((x) => x.p === id);
-    return w.length ? `<li data-k="${id}">${ava(person(id), 'sm')}<span>${esc(nameOf(id))}</span><b>${w.map((x) => (x.w ? esc(x.w) : '<i>cisza</i>')).join(', ')}</b></li>` : '';
+    return w.length ? `<li data-k="${id}">${ava(person(id), 'sm')}<span>${esc(nameOf(id))}</span><b>${w.map((x) => (x.w ? esc(x.w) : `<i>${T('cisza')}</i>`)).join(', ')}</b></li>` : '';
   }).join('')}</ul>`;
 }
 
 function vTurns(S, boss) {
   const r = S.r, cur = G.turnOf(r), mine = cur === room.me;
-  return `${lapHead(S, mine ? 'Twoja kolej!' : `Teraz ${esc(nameOf(cur))}`)}${strip()}${order(S)}${hints(S)}
-    <div class="sticky">${timer(S)}${mine ? (room.waiting?.('slowo') ? '<p class="wait">Wysyłam…</p>' : `<form class="say" data-form="slowo" data-k="say${r.idx}"><input id="slowo" maxlength="30" autocomplete="off" placeholder="Jedno słowo" aria-label="Twoje słowo"><button class="btn main">Wyślij</button></form>`)
-    : boss ? '<button class="link" data-do="dalej">Pomiń tę osobę</button>' : ''}</div>`;
+  return `${lapHead(S, mine ? T('Twoja kolej!') : T('Teraz {0}', esc(nameOf(cur))))}${strip()}${order(S)}${hints(S)}
+    <div class="sticky">${timer(S)}${mine ? (room.waiting?.('slowo') ? `<p class="wait">${T('Wysyłam…')}</p>` : `<form class="say" data-form="slowo" data-k="say${r.idx}"><input id="slowo" maxlength="30" autocomplete="off" placeholder="${T('Jedno słowo')}" aria-label="${T('Twoje słowo')}"><button class="btn main">${T('Wyślij')}</button></form>`)
+    : boss ? `<button class="link" data-do="dalej">${T('Pomiń tę osobę')}</button>` : ''}</div>`;
 }
 
 const sheet = (S) => `<div class="sheet" data-k="sheet"><canvas id="cv" data-keep class="${S.phase === 'rysowanie' && G.turnOf(S.r) === room.me ? 'mine' : ''}"></canvas></div>
@@ -388,108 +394,108 @@ const sheet = (S) => `<div class="sheet" data-k="sheet"><canvas id="cv" data-kee
 
 function vDraw(S, boss) {
   const cur = G.turnOf(S.r), mine = cur === room.me;
-  return `${lapHead(S, mine ? (S.cfg.oneLine ? 'Dorysuj jedną kreskę' : 'Twoja kolej, rysuj!') : `Rysuje ${esc(nameOf(cur))}`)}${strip()}${sheet(S)}
-    <div class="sticky">${timer(S)}${mine ? (room.waiting?.('rysunek') ? '<p class="wait">Wysyłam…</p>' : '<div class="two"><button class="btn" data-do="cofnij">Cofnij</button><button class="btn main" data-do="narysowane">Gotowe</button></div>')
-    : boss ? '<button class="link" data-do="dalej">Pomiń tę osobę</button>' : ''}</div>`;
+  return `${lapHead(S, mine ? (S.cfg.oneLine ? T('Dorysuj jedną kreskę') : T('Twoja kolej, rysuj!')) : T('Rysuje {0}', esc(nameOf(cur))))}${strip()}${sheet(S)}
+    <div class="sticky">${timer(S)}${mine ? (room.waiting?.('rysunek') ? `<p class="wait">${T('Wysyłam…')}</p>` : `<div class="two"><button class="btn" data-do="cofnij">${T('Cofnij')}</button><button class="btn main" data-do="narysowane">${T('Gotowe')}</button></div>`)
+    : boss ? `<button class="link" data-do="dalej">${T('Pomiń tę osobę')}</button>` : ''}</div>`;
 }
 
 function vTalk(S, boss) {
-  return `${lapHead(S, `Zaczyna ${esc(nameOf(S.r.order[(S.r.lap - 1) % S.r.order.length]))}`)}<p class="center">Każdy mówi na głos jedno słowo związane z hasłem. Potem głosujecie.</p>${strip()}
-    <div class="sticky">${boss ? '<div class="two"><button class="btn" data-do="pokaz">Pokaż impostora</button><button class="btn main" data-do="dalej">Głosujemy</button></div>' : `<p class="wait">Głosowanie zaczyna ${esc(nameOf(S.boss))}</p>`}</div>`;
+  return `${lapHead(S, T('Zaczyna {0}', esc(nameOf(S.r.order[(S.r.lap - 1) % S.r.order.length]))))}<p class="center">${T('Każdy mówi na głos jedno słowo związane z hasłem. Potem głosujecie.')}</p>${strip()}
+    <div class="sticky">${boss ? `<div class="two"><button class="btn" data-do="pokaz">${T('Pokaż impostora')}</button><button class="btn main" data-do="dalej">${T('Głosujemy')}</button></div>` : `<p class="wait">${T('Głosowanie zaczyna {0}', esc(nameOf(S.boss)))}</p>`}</div>`;
 }
 
 function vVote(S, boss, inR) {
   const r = S.r, my = room.vote;
   const opt = (id, inner, cls = '') => `<button class="pick ${cls}" data-k="${id}" data-vote="${id}" aria-pressed="${my === id}" ${!inR || id === room.me ? 'disabled' : ''}>${inner}</button>`;
   const on = S.ps.filter((p) => p.on && r.order.includes(p.id)).length;
-  return `<div class="title"><h2>Kto jest impostorem?</h2><p>${inR ? 'Głos możesz zmienić, dopóki wszyscy nie zagłosują' : 'Trwa głosowanie'}</p></div>
-    <div class="picks">${r.order.filter((id) => !r.gone.includes(id)).map((id) => opt(id, `${ava(person(id))}<span><b>${esc(nameOf(id))}</b><small>${esc(r.words.filter((w) => w.p === id && w.w).map((w) => w.w).join(', '))}</small></span>${r.voted.includes(id) ? '<em aria-label="głos oddany">✓</em>' : ''}`)).join('')}
-    ${S.cfg.chaos ? opt('nikt', '<i>😇</i><span><b>Nie ma impostora</b></span>', 'alt') : ''}
-    ${r.lap < G.MAX_LAPS ? opt('dalej', '<i>⏭️</i><span><b>Gramy dalej</b><small>Jeszcze jedna kolejka</small></span>', 'alt') : ''}</div>
+  return `<div class="title"><h2>${T('Kto jest impostorem?')}</h2><p>${inR ? T('Głos możesz zmienić, dopóki wszyscy nie zagłosują') : T('Trwa głosowanie')}</p></div>
+    <div class="picks">${r.order.filter((id) => !r.gone.includes(id)).map((id) => opt(id, `${ava(person(id))}<span><b>${esc(nameOf(id))}</b><small>${esc(r.words.filter((w) => w.p === id && w.w).map((w) => w.w).join(', '))}</small></span>${r.voted.includes(id) ? `<em aria-label="${T('głos oddany')}">✓</em>` : ''}`)).join('')}
+    ${S.cfg.chaos ? opt('nikt', `<i>😇</i><span><b>${T('Nie ma impostora')}</b></span>`, 'alt') : ''}
+    ${r.lap < G.MAX_LAPS ? opt('dalej', `<i>⏭️</i><span><b>${T('Gramy dalej')}</b><small>${T('Jeszcze jedna kolejka')}</small></span>`, 'alt') : ''}</div>
     ${S.cfg.kind === 'rysunek' ? sheet(S) : ''}
-    <div class="sticky">${timer(S)}<p class="wait">Głosy: ${r.voted.length} z ${on}</p>${boss ? `<div class="links"><button class="link" data-do="dalej">Zakończ głosowanie</button>${S.cfg.style === 'blisko' ? '<button class="link" data-do="pokaz">Pokaż impostora</button>' : ''}</div>` : ''}</div>`;
+    <div class="sticky">${timer(S)}<p class="wait">${T('Głosy: {0} z {1}', r.voted.length, on)}</p>${boss ? `<div class="links"><button class="link" data-do="dalej">${T('Zakończ głosowanie')}</button>${S.cfg.style === 'blisko' ? `<button class="link" data-do="pokaz">${T('Pokaż impostora')}</button>` : ''}</div>` : ''}</div>`;
 }
 
 function vLast(S, boss) {
   const r = S.r, mine = r.accused === room.me, n = esc(nameOf(r.accused));
-  return `<div class="title"><h2>${mine ? 'Wpadka! Masz ostatnią szansę' : `${n} to impostor!`}</h2><p>${mine ? 'Zgadnij hasło reszty, a wygrasz' : 'Jeśli teraz zgadnie hasło, i tak wygra'}</p></div>${hints(S)}${S.cfg.kind === 'rysunek' ? sheet(S) : ''}
-    <div class="sticky">${timer(S)}${mine ? '<form class="say" data-form="zgaduje"><input id="zgaduje" maxlength="40" autocomplete="off" placeholder="Jakie to hasło?" aria-label="Hasło"><button class="btn main">Zgaduję</button></form>' : `<p class="wait">${n} myśli…</p>${boss ? '<button class="link" data-do="dalej">Nie czekamy</button>' : ''}`}</div>`;
+  return `<div class="title"><h2>${mine ? T('Wpadka! Masz ostatnią szansę') : T('{0} to impostor!', n)}</h2><p>${mine ? T('Zgadnij hasło reszty, a wygrasz') : T('Jeśli teraz zgadnie hasło, i tak wygra')}</p></div>${hints(S)}${S.cfg.kind === 'rysunek' ? sheet(S) : ''}
+    <div class="sticky">${timer(S)}${mine ? `<form class="say" data-form="zgaduje"><input id="zgaduje" maxlength="40" autocomplete="off" placeholder="${T('Jakie to hasło?')}" aria-label="${T('Hasło')}"><button class="btn main">${T('Zgaduję')}</button></form>` : `<p class="wait">${T('{0} myśli…', n)}</p>${boss ? `<button class="link" data-do="dalej">${T('Nie czekamy')}</button>` : ''}`}</div>`;
 }
 
-const END = {
-  zlapany: ['🎉', 'Ekipa wygrywa!', (o) => (o.guess ? `Impostor strzela: „${o.guess}”. Pudło.` : 'Impostor wpada.')],
-  zgadl: ['🤥', 'Impostor wygrywa!', (o) => `Wpada, ale zgaduje hasło: „${o.guess}”.`],
-  uciekl: ['🤥', 'Impostor wygrywa!', (o, acc) => (acc ? `Wskazaliście kogoś innego: ${acc}.` : 'Nikt go nie wskazał.')],
-  'nikt-dobrze': ['😇', 'Ekipa wygrywa!', () => 'Nie było impostora i nie daliście się nabrać.'],
-  'nikt-zle': ['😇', 'Nie było impostora!', (o, acc) => (acc ? `A wskazaliście: ${acc}.` : 'Same niewinne osoby.')],
-  wszyscy: ['🤯', 'Wszyscy byli impostorami!', () => 'Nikt nie znał hasła. Ładnie udawaliście.'],
-  odkryty: ['👀', 'Karty na stół', () => ''],
-  nawial: ['🏃', 'Impostor zwiał!', () => 'Wyszedł z pokoju, więc runda się kończy.'],
-};
+const END = () => ({
+  zlapany: ['🎉', T('Ekipa wygrywa!'), (o) => (o.guess ? T('Impostor strzela: „{0}”. Pudło.', o.guess) : T('Impostor wpada.'))],
+  zgadl: ['🤥', T('Impostor wygrywa!'), (o) => T('Wpada, ale zgaduje hasło: „{0}”.', o.guess)],
+  uciekl: ['🤥', T('Impostor wygrywa!'), (o, acc) => (acc ? T('Wskazaliście kogoś innego: {0}.', acc) : T('Nikt go nie wskazał.'))],
+  'nikt-dobrze': ['😇', T('Ekipa wygrywa!'), () => T('Nie było impostora i nie daliście się nabrać.')],
+  'nikt-zle': ['😇', T('Nie było impostora!'), (o, acc) => (acc ? T('A wskazaliście: {0}.', acc) : T('Same niewinne osoby.'))],
+  wszyscy: ['🤯', T('Wszyscy byli impostorami!'), () => T('Nikt nie znał hasła. Ładnie udawaliście.')],
+  odkryty: ['👀', T('Karty na stół'), () => ''],
+  nawial: ['🏃', T('Impostor zwiał!'), () => T('Wyszedł z pokoju, więc runda się kończy.')],
+});
 
 function vResult(S, boss) {
   const r = S.r, o = r.out;
   const acc = r.accused && r.accused !== 'nikt' ? nameOf(r.accused) : '';
-  const [e, t, d] = END[o.how];
+  const [e, t, d] = END()[o.how];
   const votes = Object.entries(o.votes);
   const on = S.ps.filter((p) => p.on).length;
   const tab = [...S.ps].sort((a, b) => b.score - a.score);
   const fakes = o.fake ? [...new Set(Object.values(o.fake))] : [];
-  const vn = (x) => (x === 'nikt' ? 'nie ma impostora' : x === 'dalej' ? 'gramy dalej' : esc(nameOf(x)));
+  const vn = (x) => (x === 'nikt' ? T('nie ma impostora') : x === 'dalej' ? T('gramy dalej') : esc(nameOf(x)));
   return `<div class="title end"><i>${e}</i><h2>${t}</h2><p>${esc(d(o, acc))}</p></div>
-    <div class="reveal"><div><small>Hasło</small><b>${esc(o.word)}</b>${fakes.length ? `<small>${fakes.length > 1 ? 'Inne hasła' : 'Hasło impostora'}: ${esc(fakes.join(', '))}</small>` : ''}</div>
-      <div><small>${o.imps.length === 1 ? 'Impostor' : o.imps.length ? 'Impostorzy' : 'Impostorzy: brak'}</small><div class="who">${o.imps.map((id) => `<span>${ava(person(id), 'sm')}${esc(nameOf(id))}</span>`).join('')}</div></div></div>
+    <div class="reveal"><div><small>${T('Hasło')}</small><b>${esc(o.word)}</b>${fakes.length ? `<small>${fakes.length > 1 ? T('Inne hasła') : T('Hasło impostora')}: ${esc(fakes.join(', '))}</small>` : ''}</div>
+      <div><small>${o.imps.length === 1 ? 'Impostor' : o.imps.length ? T('Impostorzy') : T('Impostorzy: brak')}</small><div class="who">${o.imps.map((id) => `<span>${ava(person(id), 'sm')}${esc(nameOf(id))}</span>`).join('')}</div></div></div>
     ${S.cfg.kind === 'rysunek' ? sheet(S) : hints(S)}
-    ${votes.length ? `<section><div class="head"><h2>Głosy</h2></div><ul class="votes panel">${votes.map(([a, b]) => `<li><span>${esc(nameOf(a))}</span><b class="${o.imps.includes(b) || (b === 'nikt' && !o.imps.length) ? 'ok' : ''}">${vn(b)}</b></li>`).join('')}</ul></section>` : ''}
-    <section><div class="head"><h2>Punkty</h2></div><ul class="score panel">${tab.map((p) => `<li data-k="${p.id}">${ava(p, 'sm')}<span>${esc(p.name)}</span>${o.pts[p.id] ? `<em>+${o.pts[p.id]}</em>` : ''}<b>${p.score}</b></li>`).join('')}</ul></section>
-    <div class="sticky">${boss ? `<div class="two"><button class="btn" data-do="lobby">Ustawienia</button><button class="btn main" data-do="start" ${on < G.MIN ? 'disabled' : ''}>${on < G.MIN ? 'Za mało osób' : 'Następna runda'}</button></div>` : `<p class="wait">Następną rundę zaczyna ${esc(nameOf(S.boss))}</p>`}</div>`;
+    ${votes.length ? `<section><div class="head"><h2>${T('Głosy')}</h2></div><ul class="votes panel">${votes.map(([a, b]) => `<li><span>${esc(nameOf(a))}</span><b class="${o.imps.includes(b) || (b === 'nikt' && !o.imps.length) ? 'ok' : ''}">${vn(b)}</b></li>`).join('')}</ul></section>` : ''}
+    <section><div class="head"><h2>${T('Punkty')}</h2></div><ul class="score panel">${tab.map((p) => `<li data-k="${p.id}">${ava(p, 'sm')}<span>${esc(p.name)}</span>${o.pts[p.id] ? `<em>+${o.pts[p.id]}</em>` : ''}<b>${p.score}</b></li>`).join('')}</ul></section>
+    <div class="sticky">${boss ? `<div class="two"><button class="btn" data-do="lobby">${T('Ustawienia')}</button><button class="btn main" data-do="start" ${on < G.MIN ? 'disabled' : ''}>${on < G.MIN ? T('Za mało osób') : T('Następna runda')}</button></div>` : `<p class="wait">${T('Następną rundę zaczyna {0}', esc(nameOf(S.boss)))}</p>`}</div>`;
 }
 
 const EMO = ['😂', '🤨', '😱', '👏', '🤥', '🔥'];
 function vChat(S) {
-  return `<aside class="chat panel" data-k="chat"><h2>Czat</h2><div class="msgs" id="msgs">${S.chat.map((m) => (m.sys ? `<p class="sys" data-k="m${m.n}">${esc(m.sys)}</p>` : `<p data-k="m${m.n}"><b style="--c:${INK[m.c % 20]}">${esc(m.nm)}</b>${esc(m.t)}</p>`)).join('')}</div>
+  return `<aside class="chat panel" data-k="chat"><h2>${T('Czat')}</h2><div class="msgs" id="msgs">${S.chat.map((m) => (m.sys ? `<p class="sys" data-k="m${m.n}">${esc(typeof m.sys === 'string' ? m.sys : T({ join: '{0} dołącza', back: '{0} wraca z innego urządzenia', kick: '{0} wylatuje z pokoju', left: '{0} wychodzi' }[m.sys.k] || '{0}', m.sys.n))}</p>` : `<p data-k="m${m.n}"><b style="--c:${INK[m.c % 20]}">${esc(m.nm)}</b>${esc(m.t)}</p>`)).join('')}</div>
     <div class="emo">${EMO.map((e) => `<button data-emo="${e}" aria-label="Reakcja ${e}">${e}</button>`).join('')}</div>
-    <form data-form="czat"><input id="czat" maxlength="200" autocomplete="off" placeholder="Napisz coś" aria-label="Wiadomość"><button class="btn">Wyślij</button></form></aside>`;
+    <form data-form="czat"><input id="czat" maxlength="200" autocomplete="off" placeholder="${T('Napisz coś')}" aria-label="${T('Wiadomość')}"><button class="btn">${T('Wyślij')}</button></form></aside>`;
 }
 
 /* ------------------------------------------------------------ jeden telefon */
 
 const saveLocal = () => mem.set('lokalnie2', local);
 function openLocal() {
-  if (!local) local = { names: prefs.names.length ? prefs.names : ['', '', ''], cfg: G.cleanCfg({ ...prefs.lcfg }, { ...G.DEFAULT_CFG, style: 'blisko', kind: 'slowa', disc: 0 }), ph: 'sklad', used: [] };
+  if (!local) local = { names: prefs.names.length ? prefs.names : ['', '', ''], cfg: G.cleanCfg({ ...prefs.lcfg, lang: L() }, { ...G.DEFAULT_CFG, style: 'blisko', kind: 'slowa', disc: 0 }), ph: 'sklad', used: [] };
   ui.view = 'lokalnie'; ui.on = false; stayAwake(); render();
 }
-const lraw = (i) => local.names[i].trim() || `Gracz ${i + 1}`;
+const lraw = (i) => local.names[i].trim() || T('Gracz {0}', i + 1);
 const lname = (i) => esc(lraw(i));
 
 function vLocal() {
   const L = local, n = L.names.length;
   if (L.ph === 'sklad') {
     const pool = G.wordPool(L.cfg).length;
-    return `<main>${bar('Jeden telefon', 'home')}<div class="stage" data-k="crew">
-      <section><div class="head"><h2>Gracze</h2><span>${n} ${pl(n, 'osoba', 'osoby', 'osób')}</span></div>
-        <div class="names">${L.names.map((x, i) => `<div data-k="n${L.keys?.[i] ?? i}"><input data-name="${i}" maxlength="16" value="${esc(x)}" placeholder="Gracz ${i + 1}" aria-label="Imię gracza ${i + 1}"><button class="icon sm" data-do="del-name" data-i="${i}" aria-label="Usuń" ${n <= 3 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join('')}</div>
-        <button class="btn" data-do="add-name" ${n >= 20 ? 'disabled' : ''}>Dodaj osobę</button></section>
-      <section><div class="head"><h2>Ustawienia</h2></div>${setRows(L.cfg, n, false, true)}</section>
-      <div class="sticky"><button class="btn main" data-do="l-start" ${pool ? '' : 'disabled'}>${pool ? 'Rozdaj karty' : 'Wybierz kategorię'}</button></div></div></main>`;
+    return `<main>${bar(T('Jeden telefon'), 'home')}<div class="stage" data-k="crew">
+      <section><div class="head"><h2>${T('Gracze')}</h2><span>${n} ${pl(n, 'osoba', 'osoby', 'osób')}</span></div>
+        <div class="names">${L.names.map((x, i) => `<div data-k="n${L.keys?.[i] ?? i}"><input data-name="${i}" maxlength="16" value="${esc(x)}" placeholder="${T('Gracz {0}', i + 1)}" aria-label="${T('Imię gracza {0}', i + 1)}"><button class="icon sm" data-do="del-name" data-i="${i}" aria-label="${T('Usuń')}" ${n <= 3 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`).join('')}</div>
+        <button class="btn" data-do="add-name" ${n >= 20 ? 'disabled' : ''}>${T('Dodaj osobę')}</button></section>
+      <section><div class="head"><h2>${T('Ustawienia')}</h2></div>${setRows(L.cfg, n, false, true)}</section>
+      <div class="sticky"><button class="btn main" data-do="l-start" ${pool ? '' : 'disabled'}>${pool ? T('Rozdaj karty') : T('Wybierz kategorię')}</button></div></div></main>`;
   }
   if (L.ph === 'podaj') {
     const i = L.i, c = G.cardFor(L.cfg, L.d, i);
-    return `<main>${bar(`Karta ${i + 1} z ${n}`, 'l-stop')}<div class="stage" data-k="pass${i}"><div class="title"><h2>${lname(i)}</h2><p>Weź telefon i sprawdź kartę tak, żeby nikt nie widział</p></div>${card(c, ui.on, lraw)}
-      <div class="sticky"><button class="btn main" data-do="l-next" ${ui.seen === L.id + i ? '' : 'disabled'}>${ui.seen !== L.id + i ? 'Najpierw sprawdź kartę' : i + 1 < n ? `Dalej: ${lname(i + 1)}` : 'Wszyscy znają karty'}</button></div></div></main>`;
+    return `<main>${bar(T('Karta {0} z {1}', i + 1, n), 'l-stop')}<div class="stage" data-k="pass${i}"><div class="title"><h2>${lname(i)}</h2><p>${T('Weź telefon i sprawdź kartę tak, żeby nikt nie widział')}</p></div>${card(c, ui.on, lraw)}
+      <div class="sticky"><button class="btn main" data-do="l-next" ${ui.seen === L.id + i ? '' : 'disabled'}>${ui.seen !== L.id + i ? T('Najpierw sprawdź kartę') : i + 1 < n ? T('Dalej: {0}', lname(i + 1)) : T('Wszyscy znają karty')}</button></div></div></main>`;
   }
-  const k = L.cfg.see.other ? 'Ktoś może mieć inne hasło niż reszta' : L.cfg.chaos ? 'Impostorów może być zero, kilku albo wszyscy' : `${L.d.imps.length} ${pl(L.d.imps.length, 'impostor', 'impostorów', 'impostorów')} na ${n} ${pl(n, 'osobę', 'osoby', 'osób')}`;
+  const k = L.cfg.see.other ? T('Ktoś może mieć inne hasło niż reszta') : L.cfg.chaos ? T('Impostorów może być zero, kilku albo wszyscy') : T('{0} {1} na {2} {3}', L.d.imps.length, pl(L.d.imps.length, 'impostor', 'impostorów', 'impostorów'), n, pl(n, 'osobę', 'osoby', 'osób'));
   if (L.ph === 'gra') {
-    return `<main>${bar('Gramy', 'l-stop')}<div class="stage" data-k="play"><div class="title"><h2>Zaczyna ${lname(L.d.order[0])}</h2><p>${k}</p></div>
-      <p class="center">Każdy mówi jedno słowo związane z hasłem. Po kolejce wskazujecie impostora albo gracie dalej.</p>
+    return `<main>${bar(T('Gramy'), 'l-stop')}<div class="stage" data-k="play"><div class="title"><h2>${T('Zaczyna {0}', lname(L.d.order[0]))}</h2><p>${k}</p></div>
+      <p class="center">${T('Każdy mówi jedno słowo związane z hasłem. Po kolejce wskazujecie impostora albo gracie dalej.')}</p>
       ${L.end ? `<div class="timer big" data-k="timer" data-end="${L.end}" data-len="${L.cfg.disc}"><i></i><span></span></div>` : ''}
-      <section><div class="head"><h2>Przypomnij kartę</h2></div><div class="peek">${L.names.map((_, i) => `<button class="btn sm" data-do="l-peek" data-i="${i}">${lname(i)}</button>`).join('')}</div></section>
-      <div class="sticky"><button class="btn main" data-do="l-reveal">Pokaż impostora</button></div></div></main>`;
+      <section><div class="head"><h2>${T('Przypomnij kartę')}</h2></div><div class="peek">${L.names.map((_, i) => `<button class="btn sm" data-do="l-peek" data-i="${i}">${lname(i)}</button>`).join('')}</div></section>
+      <div class="sticky"><button class="btn main" data-do="l-reveal">${T('Pokaż impostora')}</button></div></div></main>`;
   }
   const d = L.d, fakes = d.fake ? [...new Set(Object.values(d.fake))] : [];
-  return `<main>${bar('Wynik', 'l-stop')}<div class="stage" data-k="end"><div class="title end"><i>${d.imps.length === 0 ? '😇' : d.imps.length === n ? '🤯' : '👀'}</i><h2>${d.imps.length === 0 ? 'Nie było impostora!' : d.imps.length === n ? 'Wszyscy byli impostorami!' : d.imps.length === 1 ? `${lname(d.imps[0])} to impostor!` : 'Impostorzy na scenę!'}</h2></div>
-    <div class="reveal"><div><small>Hasło</small><b>${esc(d.word)}</b>${fakes.length ? `<small>${fakes.length > 1 ? 'Inne hasła' : 'Hasło impostora'}: ${esc(fakes.join(', '))}</small>` : ''}</div>${d.imps.length > 1 ? `<div><small>Impostorzy</small><div class="who">${d.imps.map((i) => `<span>${lname(i)}</span>`).join('')}</div></div>` : ''}</div>
-    <div class="sticky"><div class="two"><button class="btn" data-do="l-setup">Ustawienia</button><button class="btn main" data-do="l-start">Następna runda</button></div></div></div></main>`;
+  return `<main>${bar(T('Wynik'), 'l-stop')}<div class="stage" data-k="end"><div class="title end"><i>${d.imps.length === 0 ? '😇' : d.imps.length === n ? '🤯' : '👀'}</i><h2>${d.imps.length === 0 ? T('Nie było impostora!') : d.imps.length === n ? T('Wszyscy byli impostorami!') : d.imps.length === 1 ? T('{0} to impostor!', lname(d.imps[0])) : T('Impostorzy na scenę!')}</h2></div>
+    <div class="reveal"><div><small>${T('Hasło')}</small><b>${esc(d.word)}</b>${fakes.length ? `<small>${fakes.length > 1 ? T('Inne hasła') : T('Hasło impostora')}: ${esc(fakes.join(', '))}</small>` : ''}</div>${d.imps.length > 1 ? `<div><small>${T('Impostorzy')}</small><div class="who">${d.imps.map((i) => `<span>${lname(i)}</span>`).join('')}</div></div>` : ''}</div>
+    <div class="sticky"><div class="two"><button class="btn" data-do="l-setup">${T('Ustawienia')}</button><button class="btn main" data-do="l-start">${T('Następna runda')}</button></div></div></div></main>`;
 }
 
 /* ------------------------------------------------------------ rysowanie ekranu */
@@ -501,13 +507,13 @@ function dialog() {
     const online = ui.view === 'pokoj';
     if (online && (room.S?.phase !== 'lobby' || room.S.boss !== room.me)) { ui.dlg = null; return ''; }
     const n = online ? room.S.ps.filter((p) => p.on).length : local.names.length;
-    return `<div class="veil low" data-k="dlg"><div class="dlg big" role="dialog" aria-modal="true" data-k="set-${d.s}"><div class="scroll">${SHEET[d.s](cfgNow(), n, online)}</div><button class="btn main" data-do="close">Gotowe</button></div></div>`;
+    return `<div class="veil low" data-k="dlg"><div class="dlg big" role="dialog" aria-modal="true" data-k="set-${d.s}"><div class="scroll">${SHEET[d.s](cfgNow(), n, online)}</div><button class="btn main" data-do="close">${T('Gotowe')}</button></div></div>`;
   }
   const body = {
-    leave: () => `<h2>Wychodzisz z pokoju?</h2><p>Zwolnisz swoje miejsce i stracisz punkty. Jeśli tylko zamkniesz stronę, miejsce poczeka.</p><div class="two"><button class="btn" data-do="close">Zostaję</button><button class="btn main" data-do="leave">Wychodzę</button></div>${room.S?.boss === room.me && room.S.r ? '<button class="link" data-do="lobby">Przerwij rundę i wróć do ustawień</button>' : ''}`,
-    invite: () => `<h2>Zaproś do pokoju</h2>${invite()}<button class="btn" data-do="close">Zamknij</button>`,
-    kick: () => `<h2>Wyprosić: ${esc(nameOf(d.id))}?</h2><p>Nie wejdzie już do tego pokoju z tego urządzenia.</p><div class="two"><button class="btn" data-do="close">Nie</button><button class="btn main" data-do="kick-yes">Wyproś</button></div>`,
-    peek: () => `<h2>${lname(d.i)}</h2>${card(G.cardFor(local.cfg, local.d, d.i), ui.on, lraw)}<button class="btn" data-do="close">Zamknij</button>`,
+    leave: () => `<h2>${T('Wychodzisz z pokoju?')}</h2><p>${T('Zwolnisz swoje miejsce i stracisz punkty. Jeśli tylko zamkniesz stronę, miejsce poczeka.')}</p><div class="two"><button class="btn" data-do="close">${T('Zostaję')}</button><button class="btn main" data-do="leave">${T('Wychodzę')}</button></div>${room.S?.boss === room.me && room.S.r ? `<button class="link" data-do="lobby">${T('Przerwij rundę i wróć do ustawień')}</button>` : ''}`,
+    invite: () => `<h2>${T('Zaproś do pokoju')}</h2>${invite()}<button class="btn" data-do="close">${T('Zamknij')}</button>`,
+    kick: () => `<h2>${T('Wyprosić: {0}?', esc(nameOf(d.id)))}</h2><p>${T('Nie wejdzie już do tego pokoju z tego urządzenia.')}</p><div class="two"><button class="btn" data-do="close">${T('Nie')}</button><button class="btn main" data-do="kick-yes">${T('Wyproś')}</button></div>`,
+    peek: () => `<h2>${lname(d.i)}</h2>${card(G.cardFor(local.cfg, local.d, d.i), ui.on, lraw)}<button class="btn" data-do="close">${T('Zamknij')}</button>`,
   }[d.k];
   return `<div class="veil" data-k="dlg"><div class="dlg" role="dialog" aria-modal="true" data-k="d-${d.k}">${body()}</div></div>`;
 }
@@ -518,7 +524,7 @@ function render() { if (!raf) { raf = requestAnimationFrame(now); late = setTime
 function now() {
   cancelAnimationFrame(raf); clearTimeout(late); raf = 0;
   const msgs = $('#msgs'), stick = !msgs || msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
-  const v = { dom: vHome, nick: vName, dolacz: vJoin, nowy: vNew, kto: vWho, laduje: () => `<main class="mid"><div class="empty">${BALL}<p>Łączę z Discordem…</p></div></main>`, zasady: vRules, pokoj: vRoom, lokalnie: vLocal }[ui.view]();
+  const v = { dom: vHome, nick: vName, dolacz: vJoin, nowy: vNew, kto: vWho, laduje: () => `<main class="mid"><div class="empty">${BALL}<p>${T('Łączę z Discordem…')}</p></div></main>`, zasady: vRules, pokoj: vRoom, lokalnie: vLocal }[ui.view]();
   morph(root, `<div class="view" data-k="${ui.view}">${v}</div>${dialog()}<div class="toast" role="status" data-k="toast">${esc(ui.toast)}</div>`);
   const m = $('#msgs'); if (m && stick) m.scrollTop = m.scrollHeight;
   document.querySelectorAll('.qr').forEach(async (q) => {
@@ -596,7 +602,7 @@ const DO = {
   wroc: () => go({ code: mem.get('ostatni').code }),
   lokalnie: openLocal,
   zasady: () => { ui.view = 'zasady'; render(); scrollTo(0, 0); },
-  otworz: () => room.reopen(G.cleanCfg(prefs.cfg)),
+  otworz: () => room.reopen(G.cleanCfg({ ...prefs.cfg, lang: L() })),
   'ask-leave': () => { ui.dlg = { k: 'leave' }; render(); },
   invite: () => { ui.dlg = { k: 'invite' }; render(); },
   close: () => { ui.dlg = null; ui.on = ui.view === 'lokalnie' ? false : ui.on; render(); },
@@ -604,10 +610,10 @@ const DO = {
   kick: (el) => { ui.dlg = { k: 'kick', id: el.dataset.id }; render(); },
   'kick-yes': () => { const id = ui.dlg.id; ui.dlg = null; room.act({ t: 'wyrzuc', v: id }); render(); },
   async share() {
-    if (D) { try { await D.invite(); } catch { toast('Nie możesz tu zapraszać. Podaj kod pokoju.'); } return; }
+    if (D) { try { await D.invite(); } catch { toast(T('Nie możesz tu zapraszać. Podaj kod pokoju.')); } return; }
     const url = roomUrl();
-    if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: TITLE, text: `Dołącz do gry, kod ${room.code}`, url }); } catch { /* anulowane */ } return; }
-    try { await navigator.clipboard.writeText(url); toast('Link skopiowany'); } catch { toast(`Kod pokoju: ${room.code}`); }
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title: TITLE, text: T('Dołącz do gry, kod {0}', room.code), url }); } catch { /* anulowane */ } return; }
+    try { await navigator.clipboard.writeText(url); toast(T('Link skopiowany')); } catch { toast(T('Kod pokoju: {0}', room.code)); }
   },
   qr: () => { ui.qr = !ui.qr; render(); },
   start: () => room.act({ t: 'start' }),
@@ -617,7 +623,7 @@ const DO = {
   dalej: () => room.act({ t: 'dalej' }),
   pokaz: () => room.act({ t: 'pokaz' }),
   cofnij: () => pen?.undo(),
-  narysowane: () => { if (!pen?.strokes.length) return toast('Najpierw coś dorysuj.'); room.act({ t: 'rysunek', i: room.S.r.idx, v: pen.strokes }); },
+  narysowane: () => { if (!pen?.strokes.length) return toast(T('Najpierw coś dorysuj.')); room.act({ t: 'rysunek', i: room.S.r.idx, v: pen.strokes }); },
   'cats-all': () => setCfg({ cats: [...SAFE, ...cfgNow().cats.filter((x) => x === 'spicy' || x === CUSTOM.id)] }),
   'cats-none': () => setCfg({ cats: [] }),
   'cats-rand': () => setCfg({ cats: G.shuffle(SAFE).slice(0, 5) }),
@@ -651,7 +657,12 @@ root.addEventListener('click', (e) => {
   if (d.do) DO[d.do](el);
   else if (d.new) { ui.next.create[d.new] = d.v; if (d.new === 'style') { ui.next.create.disc = d.v === 'blisko' ? 0 : 90; ui.next.step = 2; render(); } else go(ui.next); }
   else if (d.see) setCfg({ see: { [d.see]: JSON.parse(d.v) } });
-  else if (d.set) setCfg({ [d.set]: JSON.parse(d.v) });
+  else if (d.lang) {
+    setLang(d.lang); mem.set('jezyk', d.lang);
+    // Gospodarz, który zmienia język przed grą, zwykle chce też haseł w tym języku.
+    if (ui.view === 'lokalnie') { if (local.ph === 'sklad') setCfg({ lang: d.lang }); } else if (room?.S?.phase === 'lobby' && room.S.boss === room.me) setCfg({ lang: d.lang });
+    render();
+  } else if (d.set) setCfg({ [d.set]: JSON.parse(d.v) });
   else if (d.cat) { const c = cfgNow().cats; setCfg({ cats: c.includes(d.cat) ? c.filter((x) => x !== d.cat) : [...c, d.cat] }); if (d.cat === CUSTOM.id) ui.focus = '#custom'; }
   else if (d.me) { prefs.name = d.me; savePrefs(); channel(); }
   else if (d.vote) room.act({ t: 'glos', v: d.vote });
@@ -672,15 +683,15 @@ root.addEventListener('submit', (e) => {
   const f = e.target.dataset.form, i = $('input', e.target), v = i.value.trim();
   if (f === 'kod') {
     const c = G.cleanCode(v), n = $('#nick').value.trim();
-    if (c.length < 5) { i.focus(); return toast('Kod ma 5 liter.'); }
+    if (c.length < 5) { i.focus(); return toast(T('Kod ma 5 liter.')); }
     if (!n) return $('#nick').focus();
     prefs.name = n.slice(0, 16); savePrefs(); go({ code: c });
   }
   else if (!v) i.focus();
   else if (f === 'nick') { prefs.name = v.slice(0, 16); savePrefs(); if (D) channel(); else start(); }
   else if (f === 'slowo') {
-    if (room.card && !room.card.imp && G.leaks(v, room.card.word)) return toast('To zdradza hasło. Wymyśl coś innego.');
-    if (room.S.r.words.some((w) => G.norm(w.w) === G.norm(v) && w.w)) return toast('To słowo już padło.');
+    if (room.card && !room.card.imp && G.leaks(v, room.card.word)) return toast(T('To zdradza hasło. Wymyśl coś innego.'));
+    if (room.S.r.words.some((w) => G.norm(w.w) === G.norm(v) && w.w)) return toast(T('To słowo już padło.'));
     room.act({ t: 'slowo', v, i: room.S.r.idx });
   } else if (f === 'zgaduje') room.act({ t: 'zgaduje', v });
   else if (f === 'czat') { room.act({ t: 'czat', v }); i.value = ''; }
@@ -723,6 +734,6 @@ purgeRooms();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
   import('./discord.js').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
-    .catch((e) => { console.error(e); ui.view = 'laduje'; toast('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.'); });
+    .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

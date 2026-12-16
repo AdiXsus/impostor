@@ -1,7 +1,7 @@
 // Silnik gry: czyste zasady, bez sieci i bez ekranu.
 // Stan trzyma prowadzący (przeglądarka jednego z graczy) i tylko on go zmienia.
 
-import { CATS, CUSTOM, catById, parseCustom } from './words.js';
+import { CATS, CUSTOM, catOf, parseCustom } from './words.js';
 
 export const MIN = 3;
 export const MAX = 20;
@@ -9,6 +9,7 @@ export const MAX_LAPS = 10;
 export const OFFLINE_MS = 12000;
 
 export const DEFAULT_CFG = {
+  lang: 'pl',            // język haseł: pl | en
   style: 'zdalnie',      // blisko | zdalnie
   kind: 'slowa',         // slowa | rysunek
   cats: CATS.filter((c) => c.id !== 'spicy').map((c) => c.id),
@@ -24,6 +25,7 @@ export const DEFAULT_CFG = {
 };
 
 const CHOICES = {
+  lang: ['pl', 'en'],
   style: ['blisko', 'zdalnie'], kind: ['slowa', 'rysunek'], imps: [0, 1, 2, 3, 4, 5],
   turn: [15, 30, 45, 60, 90], disc: [0, 30, 60, 90, 120, 180, 300],
 };
@@ -64,8 +66,8 @@ export const impsFor = (cfg, n) => Math.min(cfg.imps || autoImps(n), maxImps(n))
 export function wordPool(cfg) {
   const pool = [];
   for (const id of cfg.cats) {
-    if (id === CUSTOM.id) parseCustom(cfg.custom).forEach((x) => pool.push({ ...x, cat: CUSTOM.name }));
-    else catById[id]?.words.forEach((x) => pool.push({ ...x, cat: catById[id].name }));
+    if (id === CUSTOM.id) parseCustom(cfg.custom).forEach((x) => pool.push({ ...x, cat: id }));
+    else catOf(id, cfg.lang)?.words.forEach((x) => pool.push({ ...x, cat: id }));
   }
   return pool;
 }
@@ -104,14 +106,14 @@ export function deal(cfg, ids, used) {
   return { word: word.w, cat: word.cat, hints: word.h, imps, order, fake };
 }
 
-const shape = (w) => { const n = w.split(/[\s-]+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, '').length).filter(Boolean); return n.length > 1 ? `${n.length} ${n.length < 5 ? 'słowa' : 'słów'}: ${n.join(' + ')}` : String(n[0]); };
+const shape = (w) => { const n = w.split(/[\s-]+/).map((x) => x.replace(/[^\p{L}\p{N}]/gu, '').length).filter(Boolean); return n; };
 
 export function cardFor(cfg, d, id) {
-  if (!d.imps.includes(id)) return { imp: false, word: d.word, cat: d.cat };
-  if (d.fake?.[id] != null) return { imp: false, word: d.fake[id], cat: d.cat };
+  if (!d.imps.includes(id)) return { imp: false, word: d.word, cat: d.cat, lang: cfg.lang };
+  if (d.fake?.[id] != null) return { imp: false, word: d.fake[id], cat: d.cat, lang: cfg.lang };
   const s = cfg.see;
   return {
-    imp: true,
+    imp: true, lang: cfg.lang,
     cat: s.cat ? d.cat : null,
     hints: d.hints.slice(0, s.assoc),
     first: s.first ? [...d.word][0].toUpperCase() : null,
@@ -163,12 +165,12 @@ const cleanText = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0,
 /** Zwraca null, gdy gracz wszedł (albo wrócił), lub powód odmowy. */
 export function join(S, { id, name, pub }, now) {
   if (S.ban.includes(id)) return 'ban';
-  name = cleanText(name, 16) || 'Gracz';
+  name = cleanText(name, 16) || 'Player';
   let p = P(S, id);
   if (!p) {
     // Ten sam nick, a tamten jest offline: to ta sama osoba z innego telefonu. Dostaje swoje miejsce.
     const ghost = S.ps.find((x) => !x.on && norm(x.name) === norm(name) && norm(name));
-    if (ghost) { swapId(S, ghost.id, id); p = P(S, id); p.ack = 0; say(S, { sys: `${p.name} wraca z innego urządzenia` }); }
+    if (ghost) { swapId(S, ghost.id, id); p = P(S, id); p.ack = 0; say(S, { sys: { k: 'back', n: p.name } }); }
   }
   if (p) {
     p.pub = pub; p.seen = now;
@@ -180,7 +182,7 @@ export function join(S, { id, name, pub }, now) {
   const taken = new Set(S.ps.map((x) => x.c));
   let c = 0; while (taken.has(c)) c++;
   S.ps.push({ id, name: uniq(S, name, id), pub, c, on: true, seen: now, score: 0, ack: 0 });
-  say(S, { sys: `${P(S, id).name} dołącza` });
+  say(S, { sys: { k: 'join', n: P(S, id).name } });
   return null;
 }
 function uniq(S, name, id) {
@@ -363,9 +365,9 @@ export function act(S, id, a, now) {
       return true;
     case 'wyrzuc':
       if (!boss || a.v === id || !P(S, a.v)) return false;
-      S.ban.push(a.v); drop(S, a.v, now, 'wylatuje z pokoju'); return true;
+      S.ban.push(a.v); drop(S, a.v, now, 'kick'); return true;
     case 'wychodze':
-      drop(S, id, now, 'wychodzi'); return true;
+      drop(S, id, now, 'left'); return true;
     default: return false;
   }
 }
@@ -373,7 +375,7 @@ export function act(S, id, a, now) {
 function drop(S, id, now, txt) {
   const p = P(S, id);
   if (!p) return;
-  say(S, { sys: `${p.name} ${txt}` });
+  say(S, { sys: { k: txt, n: p.name } });
   S.ps = S.ps.filter((x) => x.id !== id);
   fixBoss(S, now);
   if (!S.r || S.phase === 'wynik' || S.phase === 'lobby' || !S.r.order.includes(id)) return;
