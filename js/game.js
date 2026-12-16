@@ -8,8 +8,12 @@ export const MAX = 20;
 export const MAX_LAPS = 10;
 export const OFFLINE_MS = 12000;
 
+/** Zasady katalogu aplikacji Discorda nie pozwalają na treści 18+. */
+export const ADULT = 'spicy';
+
 export const DEFAULT_CFG = {
   lang: 'pl',            // język haseł: pl | en
+  safe: false,           // pokój z graczami z Discorda: bez kategorii 18+. Raz włączone, zostaje.
   style: 'zdalnie',      // blisko | zdalnie
   kind: 'slowa',         // slowa | rysunek
   cats: CATS.filter((c) => c.id !== 'spicy').map((c) => c.id),
@@ -41,6 +45,8 @@ export function cleanCfg(patch, base = DEFAULT_CFG) {
       for (const [x, y] of Object.entries(v)) if (x === 'assoc') { if ([0, 1, 2].includes(y)) c.see.assoc = y; } else if (x in DEFAULT_CFG.see) c.see[x] = !!y;
     } else if (['chaos', 'rare', 'oneLine', 'last'].includes(k)) c[k] = !!v;
   }
+  if (patch?.safe) c.safe = true;
+  if (c.safe) c.cats = c.cats.filter((id) => id !== ADULT);
   return c;
 }
 
@@ -163,8 +169,9 @@ const say = (S, o) => { S.chat.push({ n: ++S.cn, ...o }); if (S.chat.length > 60
 const cleanText = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 /** Zwraca null, gdy gracz wszedł (albo wrócił), lub powód odmowy. */
-export function join(S, { id, name, pub }, now) {
+export function join(S, { id, name, pub, safe }, now) {
   if (S.ban.includes(id)) return 'ban';
+  if (safe && !S.cfg.safe) S.cfg = cleanCfg({ safe: true }, S.cfg);
   name = cleanText(name, 16) || 'Player';
   let p = P(S, id);
   if (!p) {

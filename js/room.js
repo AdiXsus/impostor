@@ -74,7 +74,7 @@ export class Room {
 
   hello() {
     this.lastHello = Date.now();
-    this.ch?.send('g', { t: 'join', p: { name: this.name, pub: this.pub } });
+    this.ch?.send('g', { t: 'join', p: { name: this.name, pub: this.pub, safe: !!this.auto } });
   }
 
   /* ---------------------------------------------------- prowadzenie */
@@ -90,7 +90,7 @@ export class Room {
     S.ps.forEach((p) => { if (p.on) p.seen = now; else p.seen = Math.min(p.seen, now); });
     this.S = S; this.hosting = true; this.status = 'gra'; this.off = 0; this.byeAt = 0; this.full = null;
     this.ink = S.ink || (S.ink = []);
-    G.join(S, { id: this.me, name: this.name, pub: this.pub }, now);
+    G.join(S, { id: this.me, name: this.name, pub: this.pub, safe: !!this.auto }, now);
     const q = this.queue; this.queue = [];
     q.forEach((x) => G.act(S, this.me, x.a, now));
     this.changed();
@@ -298,11 +298,11 @@ export class Room {
     const S = this.S;
     const p = S.ps.find((x) => x.id === m.f);
     if (m.t === 'join') {
-      const was = p?.on, name = p?.name, pub = p?.pub;
+      const was = p?.on, name = p?.name, pub = p?.pub, safe = S.cfg.safe;
       const no = G.join(S, { id: m.f, ...m.p }, now);
       if (no) { this.ch.send('d', { t: 'nie', to: m.f, why: no }); return; }
       const q = S.ps.find((x) => x.id === m.f);
-      if (!was || name !== q.name || pub !== q.pub) this.changed(); else this.push();
+      if (!was || name !== q.name || pub !== q.pub || safe !== S.cfg.safe) this.changed(); else this.push();
       this.sendCard(m.f);
       return;
     }

@@ -163,3 +163,12 @@ test('każdy tekst w grze ma angielskie tłumaczenie', () => {
   assert.deepEqual([...new Set(used)].filter(missing), []);
   setLang('en'); assert.equal(T('Grę zaczyna {0}', 'Kuba'), 'Kuba starts the game'); setLang('pl'); assert.equal(T('Grę zaczyna {0}', 'Kuba'), 'Grę zaczyna Kuba');
 });
+
+test('pokój z graczem z Discorda nie ma kategorii 18+ i nie da się jej włączyć', () => {
+  const S = room(3, { cats: ['spicy', 'sport'] }); assert.ok(S.cfg.cats.includes('spicy'));
+  G.join(S, { id: 'd', name: 'D', pub: 'd', safe: true }, 1);
+  assert.deepEqual(S.cfg.cats, ['sport']);
+  G.act(S, 'p0', { t: 'cfg', v: { cats: ['spicy', 'sport'], safe: false } }, 2);
+  assert.deepEqual(S.cfg.cats, ['sport']); assert.equal(S.cfg.safe, true);
+  assert.ok(G.cleanCfg({ cats: ['spicy'] }).cats.includes('spicy'));
+});

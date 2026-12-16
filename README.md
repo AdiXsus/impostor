@@ -35,6 +35,8 @@ Ta sama strona działa jako aktywność na kanale Discorda (`js/discord.js`). Po
 | `/b2` | `broker.hivemq.com:8884` |
 | `/b3` | `public.cloud.shiftr.io` |
 
+Kategoria „Pikantne 18+” jest dostępna tylko na stronie. Pokój, do którego wejdzie ktoś z Discorda, traci ją na stałe (`safe` w `js/game.js`), bo zasady katalogu aplikacji nie pozwalają na treści 18+.
+
 Gra nie loguje graczy przez Discorda i nie potrzebuje bota ani żadnego sekretu.
 
 ## Zmiany

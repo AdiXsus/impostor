@@ -66,7 +66,7 @@ async function enter(code, create) {
   render();
   const me = await identity();
   const r = new Room({
-    code, me: me.id, vault: me.vault, pub: me.pub, name: prefs.name, brokers: brokers(), auto: D && G.cleanCfg({ ...prefs.cfg, lang: L() }),
+    code, me: me.id, vault: me.vault, pub: me.pub, name: prefs.name, brokers: brokers(), auto: D && G.cleanCfg({ ...prefs.cfg, lang: L(), safe: true }),
     onChange: () => { if (room === r) { onRoom(); render(); } },
     onEvent: (e) => { if (room === r) onEvent(e); },
   });
@@ -211,7 +211,7 @@ const SHEET = {
     return `<h2>${T('Kategorie')}</h2><p class="sub">${T('{0} {1} w puli', n, pl(n, 'hasło', 'hasła', 'haseł'))}</p>
       ${row(T('Język haseł'), seg('lang', c.lang, [['pl', 'Polski'], ['en', 'English']]))}
       <div class="three"><button class="btn sm" data-do="cats-all">${T('Wszystkie')}</button><button class="btn sm" data-do="cats-none">${T('Żadne')}</button><button class="btn sm" data-do="cats-rand">${T('Losuj 5')}</button></div>
-      <div class="cats">${[...(WORDS[c.lang] || CATS), CUSTOM].map((x) => `<button class="cat" data-cat="${x.id}" aria-pressed="${c.cats.includes(x.id)}"><i>${x.icon}</i><span>${catName(x.id, c.lang)}${x.id === CUSTOM.id && own ? ` (${own})` : ''}</span></button>`).join('')}</div>
+      <div class="cats">${[...(WORDS[c.lang] || CATS).filter((x) => !(c.safe && x.id === G.ADULT)), CUSTOM].map((x) => `<button class="cat" data-cat="${x.id}" aria-pressed="${c.cats.includes(x.id)}"><i>${x.icon}</i><span>${catName(x.id, c.lang)}${x.id === CUSTOM.id && own ? ` (${own})` : ''}</span></button>`).join('')}</div>
       ${c.cats.includes(CUSTOM.id) ? `<label class="field" data-k="own"><span class="lab">${T('Wasze hasła, po jednym w wierszu')}</span><small>${T('Skojarzenia dla impostora możesz dopisać po kresce, np. Kraków | smok | obwarzanek')}</small>
         <textarea id="custom" rows="5" placeholder="${T('ciocia Basia | imieniny')}">${esc(c.custom)}</textarea></label>` : ''}`;
   },
@@ -240,7 +240,7 @@ const cfgNow = () => (ui.view === 'lokalnie' ? local.cfg : room.S.cfg);
 function setCfg(patch) {
   if (ui.view === 'lokalnie') { local.cfg = G.cleanCfg(patch, local.cfg); prefs.lcfg = local.cfg; saveLocal(); } else {
     if ('style' in patch) patch.disc = patch.style === 'blisko' ? 0 : 90;
-    prefs.cfg = G.cleanCfg(patch, room.S.cfg);
+    prefs.cfg = { ...G.cleanCfg(patch, room.S.cfg), safe: false };
     room.act({ t: 'cfg', v: patch });
   }
   savePrefs(); render();
