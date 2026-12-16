@@ -1,10 +1,10 @@
 // Pokój online: kto prowadzi, kto wraca, co zrobić, gdy prowadzący zniknie.
 
-import { openChannel } from './net.js?v=14';
-import * as G from './game.js?v=14';
+import { openChannel, roundKey, halve, sealRound, openRound, hide, unhide } from './net.js?v=15';
+import * as G from './game.js?v=15';
 
 const HB = 3000;
-const key = (code) => `ks:pokoj2:${code}`;
+const key = (code) => `ks:pokoj3:${code}`;
 
 export function savedRoom(code) {
   try { const x = JSON.parse(localStorage.getItem(key(code))); return x && Date.now() - x.t < 24 * 3600e3 ? x : null; } catch { return null; }
@@ -12,16 +12,22 @@ export function savedRoom(code) {
 /** Kopie pokoi starsze niż doba kasujemy przy otwarciu gry (tak obiecuje polityka prywatności). */
 export function purgeRooms() {
   try {
-    Object.keys(localStorage).filter((k) => /^ks:pokoj2?:/.test(k)).forEach((k) => {
+    // Zapisy z wersji 14 i starszych trzymały hasło otwartym tekstem. Zostawiamy z nich ludzi i punkty.
+    Object.keys(localStorage).filter((k) => k.startsWith('ks:pokoj2:')).forEach((k) => {
+      try { const x = JSON.parse(localStorage.getItem(k)), n = k.replace('pokoj2', 'pokoj3'); if (!localStorage.getItem(n)) localStorage.setItem(n, JSON.stringify({ t: x.t, S: G.rebuild(x.S) })); } catch { /* uszkodzony wpis */ }
+      localStorage.removeItem(k);
+    });
+    Object.keys(localStorage).filter((k) => /^ks:pokoj3?:/.test(k)).forEach((k) => {
       let t = 0; try { t = JSON.parse(localStorage.getItem(k)).t || 0; } catch { /* uszkodzony wpis */ }
       if (Date.now() - t > 24 * 3600e3) localStorage.removeItem(k);
     });
   } catch { /* brak dostępu do pamięci */ }
 }
-function saveRoom(code, S, pub = false) {
+/** S bez tajemnic, x to hasło i role zamknięte w sejfie urządzenia (tylko u prowadzącego). */
+function saveRoom(code, S, x = null) {
   try {
-    localStorage.setItem(key(code), JSON.stringify({ t: Date.now(), S, pub }));
-    const all = Object.keys(localStorage).filter((k) => k.startsWith('ks:pokoj2:'))
+    localStorage.setItem(key(code), JSON.stringify({ t: Date.now(), S, x }));
+    const all = Object.keys(localStorage).filter((k) => k.startsWith('ks:pokoj3:'))
       .map((k) => [k, (() => { try { return JSON.parse(localStorage.getItem(k)).t || 0; } catch { return 0; } })()]).sort((a, b) => b[1] - a[1]);
     all.slice(6).forEach(([k]) => localStorage.removeItem(k));
   } catch { /* prywatne okno albo brak miejsca */ }
@@ -48,7 +54,7 @@ export class Room {
   async open(create, cfg) {
     this.create = create ? cfg : null;
     this.ch = await openChannel({
-      code: this.code, me: this.me, brokers: this.brokers,
+      code: this.code, me: this.me, vault: this.vault, brokers: this.brokers,
       onMessage: (m) => this.recv(m),
       onStatus: (n, up) => {
         const was = this.links;
@@ -133,15 +139,27 @@ export class Room {
     this.ch.send('d', { t: 'karta', to: id, box });
   }
 
-  /** Kopia całego stanu dla dwóch zastępców, żeby gra przeżyła zniknięcie prowadzącego. */
+  /**
+   * Kopia dla dwóch zastępców, żeby gra przeżyła zniknięcie prowadzącego. Hasło i role są zamknięte,
+   * a każdy zastępca ma tylko połowę klucza. Druga oddaje swoją dopiero, gdy prowadzący naprawdę zniknął.
+   */
   async backup() {
     if (!this.hosting) return;
-    const S = this.S;
-    saveRoom(this.code, S);
-    for (const id of this.deps) {
-      const p = S.ps.find((x) => x.id === id);
-      if (p) this.ch.send('d', { t: 'kopia', to: id, e: S.epoch, r: S.rev, box: await this.vault.lock(p.pub, S) });
+    const S = this.S, deps = [...this.deps], open = structuredClone(G.openCopy(S)), rid = S.r?.id ?? null;
+    const sec = G.secret(S) && S.sec ? structuredClone(S.sec) : null;
+    let box = null, half = [];
+    if (sec) {
+      if (this.rk?.rid !== rid) this.rk = { rid, key: roundKey(), pairs: {} };
+      half = this.rk.pairs[deps.join()] ||= halve(this.rk.key); // inna para zastępców, inny podział
+      box = await sealRound(this.rk.key, sec);
     }
+    for (const [i, id] of deps.entries()) {
+      const p = S.ps.find((x) => x.id === id);
+      if (p) this.ch.send('d', { t: 'kopia', to: id, box: await this.vault.lock(p.pub, { S: open, rid, box, half: half[i] }) });
+    }
+    const x = sec ? await hide({ rid, sec }) : null;
+    this.hid = { rid, x };
+    if (this.hosting && !this.closed) saveRoom(this.code, open, x);
   }
 
   mine() {
@@ -179,14 +197,20 @@ export class Room {
       if (now - (this.lastHello || 0) > 1500) this.hello();
       if (this.status === 'szukam' && now - this.upSince > this.patience && now - this.heard > this.patience) {
         const old = savedRoom(this.code);
-        if (old) this.revive(old); else if (this.auto) this.hostFresh(this.auto); else { this.status = 'pusto'; this.onChange(); }
+        // Trwa runda, a my nie znamy ról: dajemy chwilę temu, kto ją prowadził i może ją odtworzyć w całości.
+        if (old && G.secret(old.S) && !old.x && now - this.upSince < this.patience + 4500) return;
+        if (old) { if (!this.reviving) this.revive(old); } else if (this.auto) this.hostFresh(this.auto); else { this.status = 'pusto'; this.onChange(); }
       }
     }
   }
 
-  revive(old) {
+  async revive(old) {
     // Kopia bez haseł (zwykły gracz) wystarcza, żeby odtworzyć pokój, ludzi i punkty.
-    const S = old.pub ? G.rebuild(old.S) : old.S;
+    this.reviving = true;
+    const x = old.x ? await unhide(old.x) : null;
+    this.reviving = false;
+    if (this.closed || this.hosting || this.status !== 'szukam') return;
+    const S = G.withSecret({ ...old.S, used: old.S.used || [], ink: old.S.ink || [] }, x && x.rid === old.S.r?.id ? x.sec : null);
     if (Date.now() - old.t > 30 * 60000 && S.phase !== 'lobby') { S.phase = 'lobby'; S.r = null; S.sec = null; S.ink = []; }
     S.ps.forEach((p) => { if (p.id !== this.me) { p.on = false; p.seen = old.t; } });
     this.become(S, 1);
@@ -199,17 +223,42 @@ export class Room {
     const base = Math.max(this.heard, this.upSince);
     const i = this.deps.indexOf(this.me);
     const quiet = this.byeAt ? now - this.byeAt : now - base;
-    const wait = this.byeAt ? [300, 3000][i] ?? 9000 : [9000, 13000][i] ?? 19000;
-    if (quiet < wait + (i < 0 ? (parseInt(this.me.slice(0, 2), 16) * 15) : 0)) return;
-    this.heard = now; this.byeAt = 0;
-    const pubS = this.S;
-    if (this.full && this.full.epoch >= pubS.epoch && this.full.r?.id === pubS.r?.id) {
-      // Widok publiczny bywa o ułamek sekundy świeższy niż kopia, więc z kopii bierzemy tylko to, czego w nim nie ma.
-      const S = pubS.rev > this.full.rev ? { ...this.full, ...structuredClone(pubS), ink: pubS.r ? [...this.ink] : [] } : this.full;
-      if (S.sec && S.r && S.phase === 'glosowanie') S.r.voted = S.r.voted.filter((id) => S.sec.votes[id]);
-      this.become(S, 1);
+    const wait = this.byeAt ? [300, 5000][i] ?? 9500 : [9000, 14000][i] ?? 20000;
+    if (quiet < wait + (i < 0 ? (parseInt(this.me.slice(0, 2), 16) * 15) : 0)) { this.askAt = 0; return; }
+    if (this.taking) return;
+    const f = this.full, rid = this.S.r?.id ?? null;
+    if (i >= 0 && G.secret(this.S) && f?.rid === rid && f.box) {
+      // Prosimy drugiego zastępcę o jego połowę klucza.
+      const pal = this.S.ps.find((p) => p.id === this.deps[1 - i] && p.on);
+      if (!this.askAt) this.askAt = now;
+      if (this.other?.rid === rid) {
+        const since = this.heard;
+        this.taking = true;
+        openRound(f.half, this.other.half, f.box).then((sec) => { this.taking = false; if (!this.hosting && !this.closed && this.heard === since) this.takeOver(sec); });
+        return;
+      }
+      if (pal && now - this.askAt < 2600) {
+        if (now - (this.askLast || 0) > 700) { this.askLast = now; this.ch.send('d', { t: 'prosze', to: pal.id, rid }); }
+        return;
+      }
     }
-    else this.become(G.rebuild(pubS), 1);
+    this.takeOver(null);
+  }
+
+  /** Czy my też widzimy, że prowadzący zniknął. Bez tego nie oddajemy swojej połowy klucza. */
+  hostGone() { return !!this.byeAt || Date.now() - Math.max(this.heard, this.upSince) > 6000; }
+
+  takeOver(sec) {
+    this.heard = Date.now(); this.byeAt = 0; this.askAt = 0; this.other = null;
+    const pubS = structuredClone(this.S), f = this.full?.S;
+    const ok = f && f.epoch >= pubS.epoch && f.r?.id === pubS.r?.id;
+    // Widok publiczny bywa o ułamek sekundy świeższy niż kopia, więc z kopii bierzemy tylko to, czego w nim nie ma.
+    const S = !ok ? { ...pubS, used: f?.used || [], ink: [...this.ink] } : pubS.rev > f.rev ? { ...f, ...pubS, ink: pubS.r ? [...this.ink] : [] } : f;
+    const next = G.withSecret(S, ok ? sec : null);
+    // Poprzedni prowadzący od razu jest „poza zasięgiem”, żeby nie trafił do zastępców. Gdy wróci, sam się zgłosi.
+    const gone = next.ps.find((p) => p.id === next.host && p.id !== this.me);
+    if (gone) { gone.on = false; gone.seen = Date.now() - G.OFFLINE_MS; }
+    this.become(next, 1);
   }
 
   wants(now) {
@@ -234,13 +283,15 @@ export class Room {
     const S = this.S;
 
     if (this.hosting) {
-      if ((m.t === 'st' || m.t === 'hb') && m.h) {
+      if (m.t === 'st' || m.t === 'hb') {
+        if (m.h !== m.f) return;
         if (better({ e: m.e, r: m.r, h: m.h }, { e: S.epoch, r: S.rev, h: this.me })) { this.demote(); if (m.t === 'hb') return; } else { this.push(); return; }
       } else if (m.t === 'kto') { if (m.e > S.epoch) return; this.push(); return; } else return this.hostRecv(m, now);
     }
 
     switch (m.t) {
       case 'st': {
+        if (m.h !== m.f) return;
         const cur = S && { e: S.epoch, r: S.rev, h: S.host };
         if (cur && !better({ e: m.e, r: m.r, h: m.h }, cur) && !(cur.e === m.e && cur.r === m.r && cur.h === m.h)) return;
         this.heard = now; this.byeAt = 0; this.deps = m.dep; this.behind = false;
@@ -248,37 +299,45 @@ export class Room {
         return;
       }
       case 'hb':
+        if (m.h !== m.f) return;
         if (!S || m.e < S.epoch || (m.e === S.epoch && m.h !== S.host)) { if (!S) this.heard = now; return; }
         this.heard = now; this.byeAt = 0; this.deps = m.dep;
         if (m.e > S.epoch || m.r > S.rev) this.behind = true;
         return;
       case 'kopia':
-        if (m.to !== this.me || !S) return;
-        this.openBox(m.f, m.box).then((x) => { if (x && x.epoch >= (this.full?.epoch ?? 0)) { this.full = x; saveRoom(this.code, x); } });
+        if (m.to !== this.me || !S || m.f !== S.host) return;
+        this.openBox(m.k, m.box).then((x) => { if (x && x.S.epoch >= (this.full?.S.epoch ?? 0)) { this.full = x; saveRoom(this.code, x.S); } });
+        return;
+      case 'prosze': { // drugi zastępca chce przejąć pokój
+        const p = S?.ps.find((x) => x.id === m.f), f = this.full;
+        if (m.to !== this.me || !p || !this.deps.includes(m.f) || f?.rid !== m.rid || !f.half || !this.hostGone()) return;
+        this.vault.lock(m.k, { rid: f.rid, half: f.half }).then((box) => this.ch.send('d', { t: 'polowa', to: m.f, box }));
+        return;
+      }
+      case 'polowa':
+        if (m.to !== this.me || !this.deps.includes(m.f)) return;
+        this.openBox(m.k, m.box).then((x) => { if (x) this.other = x; });
         return;
       case 'karta':
-        if (m.to !== this.me) return;
-        this.openBox(m.f, m.box).then((x) => { if (x) { this.card = x.card; this.cardFor = x.rid; if (x.vote) this.vote = x.vote; this.onChange(); } });
+        if (m.to !== this.me || !S) return;
+        if (m.f !== S.host) { this.behind = true; return; }
+        this.openBox(m.k, m.box).then((x) => { if (x) { this.card = x.card; this.cardFor = x.rid; if (x.vote) this.vote = x.vote; this.onChange(); } });
         return;
       case 'nie':
-        if (m.to !== this.me) return;
+        if (m.to !== this.me || (S && m.f !== S.host)) return;
         this.status = 'odmowa'; this.why = m.why; this.onChange(); return;
       case 'bye':
         if (S && m.f === S.host) this.byeAt = now;
         return;
       case 'ink': return this.gotLive(m);
       case 'inkt':
-        if (S?.r?.id === m.rid) { this.ink[m.n] = m.s; this.live.delete(m.n); this.onEvent({ t: 'ink' }); }
+        if (S?.r?.id === m.rid && m.f === S.host) { this.ink[m.n] = m.s; this.live.delete(m.n); this.onEvent({ t: 'ink' }); }
         return;
       case 'emo': this.onEvent({ t: 'emo', p: m.f, v: m.v }); return;
     }
   }
 
-  async openBox(from, box) {
-    const p = this.S?.ps.find((x) => x.id === from);
-    if (!p) { this.behind = true; return null; }
-    try { return await this.vault.open(p.pub, box); } catch { return null; }
-  }
+  async openBox(pub, box) { try { return await this.vault.open(pub, box); } catch { return null; } }
 
   takeState(s, now) {
     const old = this.S;
@@ -289,7 +348,7 @@ export class Room {
     if (!meP) { if (this.status === 'gra') this.status = 'szukam'; this.hello(); this.onChange(); return; }
     this.queue = this.queue.filter((x) => x.n > meP.ack);
     if (this.status !== 'gra') { this.status = 'gra'; this.upSince = now; }
-    if (!this.deps.includes(this.me)) saveRoom(this.code, s, true);
+    if (!this.deps.includes(this.me)) saveRoom(this.code, s);
     this.onChange();
     this.wants(now);
   }
@@ -299,7 +358,7 @@ export class Room {
     const p = S.ps.find((x) => x.id === m.f);
     if (m.t === 'join') {
       const was = p?.on, name = p?.name, pub = p?.pub, av = p?.av, safe = S.cfg.safe;
-      const no = G.join(S, { id: m.f, ...m.p }, now);
+      const no = G.join(S, { ...m.p, id: m.f, pub: m.k }, now);
       if (no) { this.ch.send('d', { t: 'nie', to: m.f, why: no }); return; }
       const q = S.ps.find((x) => x.id === m.f);
       if (!was || name !== q.name || pub !== q.pub || av !== q.av || safe !== S.cfg.safe) this.changed(); else this.push();
@@ -375,7 +434,7 @@ export class Room {
   /* ---------------------------------------------------- wyjście */
 
   async prepBye() { this.byeMsg = await this.ch.prepare('gd', { t: 'bye' }); }
-  bye() { if (this.byeMsg) { this.byeMsg(); this.byeMsg = null; } if (this.hosting) saveRoom(this.code, this.S); }
+  bye() { if (this.byeMsg) { this.byeMsg(); this.byeMsg = null; } if (this.hosting) saveRoom(this.code, G.openCopy(this.S), this.hid?.rid === this.S.r?.id ? this.hid.x : null); }
   back() { if (!this.closed && this.ch) { this.ch.wake(); this.prepBye(); if (!this.hosting) this.hello(); } }
 
   leave() {

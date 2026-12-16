@@ -5,6 +5,7 @@ import * as G from '../js/game.js';
 import { WORDS } from '../js/words.js';
 import { missing, setLang, T } from '../js/i18n.js';
 import { snap, cues } from '../js/sound.js';
+import { roundKey, halve, sealRound, openRound, newIdentity, idOf } from '../js/net.js';
 
 function room(n, cfg = {}) {
   const S = G.newRoom('ABCDE', 'p0', { ...G.DEFAULT_CFG, ...cfg }, 0);
@@ -225,3 +226,15 @@ test('dźwięki grają przy właściwych zdarzeniach', () => {
   G.act(S, ok[1], { t: 'glos', v: imp }, 6); heard();
   G.act(S, imp, { t: 'glos', v: ok[0] }, 6); assert.deepEqual(heard(), ['reveal', 'caught']);
 });
+
+test('kopia dla zastępców nie zdradza hasła ani ról', async () => {
+  const S = room(4); G.act(S, 'p0', { t: 'start' }, 1);
+  const open = G.openCopy(S), txt = JSON.stringify(open);
+  assert.equal(open.sec, null); assert.ok(!txt.includes(JSON.stringify(S.sec.word))); assert.ok(!txt.includes('"imps":['));
+  const key = roundKey(), [a, b] = halve(key), [c, d] = halve(key), box = await sealRound(key, S.sec);
+  assert.deepEqual(await openRound(a, b, box), S.sec);
+  for (const [x, y] of [[a, a], [a, c], [a, d], [c, b]]) assert.equal(await openRound(x, y, box), null); // połówki z różnych podziałów nie pasują
+  const back = G.withSecret(open, S.sec); assert.deepEqual(back.sec, S.sec); assert.ok(back.used.includes(S.sec.word));
+  assert.equal(G.withSecret(open, null).phase, 'lobby');
+});
+test('id gracza wynika z jego klucza', async () => { const x = await newIdentity(); assert.equal(x.id, await idOf(x.pub)); assert.match(x.id, /^[0-9a-f]{16}$/); });

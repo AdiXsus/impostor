@@ -1,7 +1,8 @@
 // Łączność bez własnego serwera.
 // Wiadomości idą przez publiczne brokery MQTT (WebSocket), równolegle przez kilka,
 // więc awaria jednego nie przerywa gry. Treść jest szyfrowana kluczem z kodu pokoju,
-// a role i hasła dodatkowo kluczem konkretnego gracza.
+// a role i hasła dodatkowo kluczem konkretnego gracza. Każda wiadomość jest podpisana,
+// a id gracza to skrót jego klucza, więc nikt nie może mówić w cudzym imieniu.
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -117,40 +118,51 @@ const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 async function roomKeys(code) {
   const base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
   const bits = new Uint8Array(await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('impostorowka/2'), iterations: 60000 }, base, 384));
+    { name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('impostorowka/3'), iterations: 60000 }, base, 384));
   return {
     key: await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']),
-    topic: 'impostorowka2/' + hex(bits.slice(32)),
+    topic: 'impostorowka3/' + hex(bits.slice(32)),
   };
 }
 
-async function seal(key, obj) {
+const pack = (obj) => enc.encode(JSON.stringify(obj));
+const unpack = (u8) => JSON.parse(dec.decode(u8));
+const glue = (...xs) => { const o = new Uint8Array(xs.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of xs) { o.set(x, i); i += x.length; } return o; };
+
+async function seal(key, u8) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(obj))));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, u8));
   const out = new Uint8Array(12 + ct.length);
   out.set(iv); out.set(ct, 12);
   return out;
 }
 
 async function unseal(key, u8) {
-  return JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(0, 12) }, key, u8.subarray(12))));
+  return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u8.subarray(0, 12) }, key, u8.subarray(12)));
 }
 
 const EC = { name: 'ECDH', namedCurve: 'P-256' };
+const DSA = { name: 'ECDSA', namedCurve: 'P-256' }, SIG = { name: 'ECDSA', hash: 'SHA-256' };
 
-/** Tożsamość gracza: losowe id i para kluczy. Trzymana w przeglądarce, dzięki niej działa powrót do pokoju. */
+/** Id gracza wynika z jego klucza, więc nie da się podać cudzego. */
+export const idOf = async (pub) => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', unb64(pub))).subarray(0, 8));
+
+/** Tożsamość gracza: para kluczy i id z niej wyliczone. Trzymana w przeglądarce, dzięki niej działa powrót do pokoju. */
 export async function newIdentity() {
   const kp = await crypto.subtle.generateKey(EC, true, ['deriveKey']);
+  const pub = b64(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)));
   return {
-    id: hex(crypto.getRandomValues(new Uint8Array(5))),
-    pub: b64(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey))),
+    id: await idOf(pub),
+    pub,
     priv: await crypto.subtle.exportKey('jwk', kp.privateKey),
   };
 }
 
-/** Skrzynka na wiadomości, które może przeczytać tylko jeden gracz. */
+/** Skrzynka na wiadomości, które może przeczytać tylko jeden gracz, i podpis pod własnymi. */
 export async function makeVault(identity) {
   const priv = await crypto.subtle.importKey('jwk', identity.priv, EC, false, ['deriveKey']);
+  const { kty, crv, x, y, d } = identity.priv;
+  const pen = await crypto.subtle.importKey('jwk', { kty, crv, x, y, d }, DSA, false, ['sign']);
   const cache = new Map();
   const shared = (pub) => {
     if (!cache.has(pub)) {
@@ -160,30 +172,90 @@ export async function makeVault(identity) {
     return cache.get(pub);
   };
   return {
-    lock: async (pub, obj) => b64(await seal(await shared(pub), obj)),
-    open: async (pub, box) => unseal(await shared(pub), unb64(box)),
+    pub: identity.pub,
+    sign: async (u8) => new Uint8Array(await crypto.subtle.sign(SIG, pen, u8)),
+    lock: async (pub, obj) => b64(await seal(await shared(pub), pack(obj))),
+    open: async (pub, box) => unpack(await unseal(await shared(pub), unb64(box))),
   };
 }
+
+/* ------------------------------------------------------------ tajemnica rundy na dwie połówki */
+
+const aes = (raw) => crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+const rand = () => crypto.getRandomValues(new Uint8Array(32));
+const xor = (a, b) => a.map((v, i) => v ^ b[i]);
+
+/** Hasło i role zamykamy jednym kluczem, a klucz dzielimy: jedna połówka nie mówi nic. */
+export const roundKey = rand;
+export function halve(key) { const a = rand(); return [b64(a), b64(xor(a, key))]; }
+export const sealRound = async (key, obj) => b64(await seal(await aes(key), pack(obj)));
+export async function openRound(half1, half2, box) {
+  try { return unpack(await unseal(await aes(xor(unb64(half1), unb64(half2))), unb64(box))); } catch { return null; }
+}
+
+/* ------------------------------------------------------------ sejf na tym urządzeniu */
+
+let safeKey = null;
+/** Klucz, którego przeglądarka nie pokaże nawet w narzędziach deweloperskich. */
+function deviceKey() {
+  return safeKey ||= new Promise((ok, no) => {
+    const q = indexedDB.open('impostor', 1);
+    q.onupgradeneeded = () => q.result.createObjectStore('k');
+    q.onerror = () => no(q.error);
+    q.onsuccess = async () => {
+      try {
+        const db = q.result, get = () => new Promise((a, b) => { const r = db.transaction('k').objectStore('k').get('sejf'); r.onsuccess = () => a(r.result); r.onerror = () => b(r.error); });
+        if (!await get()) {
+          const k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+          // add, nie put: druga karta otwarta w tej samej chwili nie nadpisze klucza
+          await new Promise((a) => { const r = db.transaction('k', 'readwrite').objectStore('k').add(k, 'sejf'); r.onsuccess = a; r.onerror = (e) => { e.preventDefault(); a(); }; });
+        }
+        ok(await get());
+      } catch (e) { no(e); }
+    };
+  });
+}
+/** Bez dostępu do sejfu po prostu nie zapisujemy tajemnic (null). */
+export async function hide(obj) { try { return b64(await seal(await deviceKey(), pack(obj))); } catch { return null; } }
+export async function unhide(box) { try { return unpack(await unseal(await deviceKey(), unb64(box))); } catch { return null; } }
 
 /* ------------------------------------------------------------ kanał pokoju */
 
 /**
  * onMessage(obj) dostaje każdą wiadomość dokładnie raz, mimo że leci przez kilka brokerów.
+ * obj.f to sprawdzony nadawca, obj.k to jego klucz. Wiadomości bez dobrego podpisu przepadają.
  * Kanał "g" czyta tylko prowadzący (w górę), kanał "d" wszyscy (w dół).
  */
-export async function openChannel({ code, me, brokers = DEFAULT_BROKERS, onMessage, onStatus }) {
+export async function openChannel({ code, me, vault, brokers = DEFAULT_BROKERS, onMessage, onStatus }) {
   const { key, topic } = await roomKeys(code);
   const seen = new Set();
   let queue = Promise.resolve();
   let out = Promise.resolve();
   let nr = 0;
   const run = Math.random().toString(36).slice(2, 8);
+  const ctx = enc.encode(`impostor/3|${topic}|`), mine = unb64(vault.pub);
+  const known = new Map();
+
+  // Ramka: klucz nadawcy (65 bajtów), podpis (64 bajty), treść.
+  const frame = async (obj) => { const b = pack(obj); return seal(key, glue(mine, await vault.sign(glue(ctx, b)), b)); };
+  const read = async (payload) => {
+    const u = await unseal(key, payload), pub = u.slice(0, 65), body = u.subarray(129), k = b64(pub);
+    if (!known.has(k)) {
+      if (known.size > 200) known.clear();
+      known.set(k, { id: await idOf(k), key: await crypto.subtle.importKey('raw', pub, DSA, false, ['verify']) });
+    }
+    const who = known.get(k), m = unpack(body);
+    if (m.f !== who.id || m.f === me || seen.has(m.m)) return null;
+    if (!await crypto.subtle.verify(SIG, who.key, u.slice(65, 129), glue(ctx, body))) return null;
+    m.k = k;
+    return m;
+  };
 
   const recv = (t, payload) => {
     queue = queue.then(async () => {
       let m;
-      try { m = await unseal(key, payload); } catch { return; }
-      if (!m || m.f === me || seen.has(m.m)) return;
+      try { m = await read(payload); } catch { return; }
+      if (!m) return;
       seen.add(m.m);
       if (seen.size > 3000) for (const x of seen) { seen.delete(x); if (seen.size < 2000) break; }
       try { onMessage(m); } catch (e) { console.error(e); }
@@ -199,13 +271,13 @@ export async function openChannel({ code, me, brokers = DEFAULT_BROKERS, onMessa
     wake,
     /** Szyfruje wiadomość z góry, żeby dało się ją wysłać w chwili zamykania strony. */
     async prepare(dirs, obj) {
-      const p = await seal(key, { ...obj, f: me, m: me + run + (nr++).toString(36) });
+      const p = await frame({ ...obj, f: me, m: me + run + (nr++).toString(36) });
       return () => [...dirs].forEach((d) => links.forEach((l) => l.publish(`${topic}/${d}`, p)));
     },
     send(dir, obj) {
       const msg = { ...obj, f: me, m: me + run + (nr++).toString(36) };
       out = out.then(async () => {
-        const p = await seal(key, msg);
+        const p = await frame(msg);
         links.forEach((l) => l.publish(`${topic}/${dir}`, p));
       }).catch(() => {});
       return out;

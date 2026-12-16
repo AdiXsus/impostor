@@ -1,7 +1,7 @@
 // Silnik gry: czyste zasady, bez sieci i bez ekranu.
 // Stan trzyma prowadzący (przeglądarka jednego z graczy) i tylko on go zmienia.
 
-import { CATS, CUSTOM, catOf, parseCustom } from './words.js?v=14';
+import { CATS, CUSTOM, catOf, parseCustom } from './words.js?v=15';
 
 export const MIN = 3;
 export const MAX = 20;
@@ -465,5 +465,21 @@ export function publicView(S) {
 export function rebuild(pub) {
   const S = structuredClone(pub);
   if (S.phase !== 'wynik') { S.phase = 'lobby'; S.r = null; }
-  return { ...S, sec: null, used: [], ink: [] };
+  return { ...S, sec: null, used: S.used || [], ink: [] };
+}
+
+/** Czy w tym stanie jest coś do ukrycia. Po odsłonięciu kart już nie. */
+export const secret = (S) => !!S.r && S.phase !== 'lobby' && S.phase !== 'wynik';
+/** Stan bez hasła, ról i głosów. Tyle wolno pokazać zastępcom i zapisać otwartym tekstem. */
+export function openCopy(S) {
+  const hidden = secret(S) && S.sec ? S.sec.word : null;
+  return { ...S, sec: null, used: (S.used || []).filter((w) => w !== hidden) };
+}
+/** Odwrotność openCopy: dokłada tajemnicę, gdy udało się ją odzyskać. Bez niej przepada tylko runda. */
+export function withSecret(S, sec) {
+  if (!secret(S)) return { ...S, sec: null };
+  if (!sec) return rebuild(S);
+  const used = S.used.includes(sec.word) ? S.used : [...S.used, sec.word];
+  const r = S.phase === 'glosowanie' ? { ...S.r, voted: S.r.voted.filter((id) => sec.votes[id]) } : S.r;
+  return { ...S, sec, used, r };
 }

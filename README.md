@@ -18,9 +18,9 @@ Gra w impostora w przeglądarce, po polsku i po angielsku. Wszyscy znają hasło
 
 ## Jak to działa
 
-Strona to same statyczne pliki na GitHub Pages, bez frameworka i bez budowania. Przeglądarka jednego z graczy prowadzi pokój, a wiadomości przechodzą równolegle przez trzy publiczne brokery MQTT (EMQX, HiveMQ, shiftr.io). Dwie inne przeglądarki trzymają zaszyfrowaną kopię stanu, więc gdy prowadzący zniknie, jedna z nich przejmuje grę po kilku sekundach.
+Strona to same statyczne pliki na GitHub Pages, bez frameworka i bez budowania. Przeglądarka jednego z graczy prowadzi pokój, a wiadomości przechodzą równolegle przez trzy publiczne brokery MQTT (EMQX, HiveMQ, shiftr.io). Dwie inne przeglądarki trzymają kopię stanu, więc gdy prowadzący zniknie, jedna z nich przejmuje grę po kilku sekundach. Hasło i role są w tej kopii zaszyfrowane, a każdy zastępca ma tylko połowę klucza. Drugą połowę dostaje dopiero, gdy obaj widzą, że prowadzący zniknął.
 
-Wiadomości są szyfrowane kluczem wyprowadzonym z kodu pokoju, a karty dodatkowo kluczem konkretnego gracza. To zabezpieczenie na miarę gry towarzyskiej: ktoś, kto zna się na narzędziach deweloperskich i prowadzi pokój, może podejrzeć hasło.
+Wiadomości są szyfrowane kluczem wyprowadzonym z kodu pokoju, a karty dodatkowo kluczem konkretnego gracza. Każda wiadomość jest podpisana, a id gracza to skrót jego klucza, więc nie da się działać w cudzym imieniu. Prowadzący trzyma hasło i role na dysku zaszyfrowane kluczem, którego przeglądarka nie ujawnia. To zabezpieczenie na miarę gry towarzyskiej: ktoś, kto zna się na narzędziach deweloperskich i prowadzi pokój, może podejrzeć hasło.
 
 Publiczne brokery są darmowe i nie dają gwarancji działania. Żeby podpiąć własny (np. darmowy klaster HiveMQ Cloud albo EMQX), zmień `DEFAULT_BROKERS` w `js/net.js`.
 

@@ -1,11 +1,11 @@
-import { esc, morph } from './dom.js?v=14';
-import * as G from './game.js?v=14';
-import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=14';
-import { T, L, setLang } from './i18n.js?v=14';
-import { newIdentity, makeVault } from './net.js?v=14';
-import { Room, purgeRooms } from './room.js?v=14';
-import { INK, paint, Pen } from './canvas.js?v=14';
-import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=14';
+import { esc, morph } from './dom.js?v=15';
+import * as G from './game.js?v=15';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=15';
+import { T, L, setLang } from './i18n.js?v=15';
+import { newIdentity, makeVault, idOf } from './net.js?v=15';
+import { Room, purgeRooms } from './room.js?v=15';
+import { INK, paint, Pen } from './canvas.js?v=15';
+import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=15';
 
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -51,6 +51,8 @@ async function identity() {
   }
   let id = mem.get('gracz' + slot, null);
   if (!id?.priv) { id = await newIdentity(); mem.set('gracz' + slot, id); }
+  const real = await idOf(id.pub); // starsze wersje gry losowały id
+  if (id.id !== real) { id.id = real; mem.set('gracz' + slot, id); }
   who = { ...id, vault: await makeVault(id) };
   return who;
 }
@@ -560,7 +562,7 @@ function now() {
   document.querySelectorAll('.qr').forEach(async (q) => {
     if (q.dataset.done === q.dataset.url) return;
     q.dataset.done = q.dataset.url;
-    const { default: qr } = await import('../vendor/qr.js?v=14');
+    const { default: qr } = await import('../vendor/qr.js?v=15');
     const c = qr(0, 'M'); c.addData(q.dataset.url); c.make();
     q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   });
@@ -782,7 +784,7 @@ async function channel() {
 purgeRooms();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
-  import('./discord.js?v=14').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+  import('./discord.js?v=15').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
     .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
