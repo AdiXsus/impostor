@@ -1,0 +1,17 @@
+// Najpierw sieć (żeby zawsze była świeża wersja), a bez internetu to, co zapisane.
+const CACHE = 'kto-sciemnia-1';
+const FILES = ['./', 'css/style.css', 'js/app.js', 'js/dom.js', 'js/game.js', 'js/words.js', 'js/room.js', 'js/net.js', 'js/canvas.js', 'vendor/qr.js', 'fonts/gabarito.woff2', 'fonts/gabarito-ext.woff2', 'icons/icon.svg', 'manifest.webmanifest'];
+self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); });
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith('kto-sciemnia-') && x !== CACHE).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
+self.addEventListener('fetch', (e) => {
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
+  e.respondWith((async () => {
+    const c = await caches.open(CACHE);
+    const key = e.request.mode === 'navigate' ? './' : e.request;
+    try {
+      const r = await fetch(e.request, { signal: AbortSignal.timeout(6000) });
+      if (r.ok) c.put(key, r.clone());
+      return r;
+    } catch (err) { const hit = await c.match(key, { ignoreSearch: true }); if (hit) return hit; throw err; }
+  })());
+});
