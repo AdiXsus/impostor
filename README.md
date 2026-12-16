@@ -37,7 +37,7 @@ Ta sama strona działa jako aktywność na kanale Discorda (`js/discord.js`). Po
 
 Kategoria „Pikantne 18+” jest dostępna tylko na stronie. Pokój, do którego wejdzie ktoś z Discorda, traci ją na stałe (`safe` w `js/game.js`), bo zasady katalogu aplikacji nie pozwalają na treści 18+.
 
-Gra nie loguje graczy przez Discorda i nie potrzebuje bota ani żadnego sekretu.
+Nick z serwera i awatar gra bierze z konta Discord (OAuth2 z PKCE, zakresy `identify` i `guilds.members.read`). W zakładce **OAuth2** trzeba włączyć **Public Client** i dodać przekierowanie `https://127.0.0.1`. Serwer, bot ani Client Secret nie są potrzebne. Token zostaje w pamięci przeglądarki gracza.
 
 ## Zmiany
 

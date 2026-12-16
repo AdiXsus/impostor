@@ -1,10 +1,10 @@
-import { esc, morph } from './dom.js?v=10';
-import * as G from './game.js?v=10';
-import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=10';
-import { T, L, setLang } from './i18n.js?v=10';
-import { newIdentity, makeVault } from './net.js?v=10';
-import { Room, purgeRooms } from './room.js?v=10';
-import { INK, paint, Pen } from './canvas.js?v=10';
+import { esc, morph } from './dom.js?v=11';
+import * as G from './game.js?v=11';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=11';
+import { T, L, setLang } from './i18n.js?v=11';
+import { newIdentity, makeVault } from './net.js?v=11';
+import { Room, purgeRooms } from './room.js?v=11';
+import { INK, paint, Pen } from './canvas.js?v=11';
 
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -255,7 +255,7 @@ function setCfg(patch) {
 function vHome() {
   if (D) {
     return `<main class="home">${langSeg()}<div class="hero"><span class="cord"></span>${BALL}<h1>${TITLE}</h1><p>${T('Wszyscy znają hasło. Prawie wszyscy.')}</p></div>
-      <nav class="stack">${tile('data-do="kanal"', '🎉', T('Wejdź do gry'), T('Pokój tego kanału'), 'main')}${tile('data-do="kto-inny"', '👤', T('Zmień osobę'), T('Teraz grasz jako {0}', esc(prefs.name)))}${tile('data-do="zasady"', '❓', T('Jak grać?'), T('Zasady w minutę'))}</nav></main>`;
+      <nav class="stack">${tile('data-do="kanal"', '🎉', T('Wejdź do gry'), T('Pokój tego kanału'), 'main')}${tile('data-do="zasady"', '❓', T('Jak grać?'), T('Zasady w minutę'))}</nav></main>`;
   }
   const last = mem.get('ostatni', null);
   const back = last && Date.now() - last.t < 12 * 3600e3 ? last.code : null;
@@ -286,9 +286,12 @@ function vNew() {
     ${tile('data-new="kind" data-v="rysunek"', '🎨', T('Rysowanie'), T('Każdy dorysowuje coś na wspólnej kartce'))}</div></main>`;
 }
 
-const vWho = () => `<main class="mid"><h2 class="ask">${T('Kim jesteś?')}</h2><div class="stack">
-  <div class="cats">${ui.people.map((p, i) => `<button class="cat" data-me="${esc(p.name)}" data-i="${i}">${ava({ ...p, c: i })}<span>${esc(p.name)}</span></button>`).join('')}</div>
-  ${ui.people.length ? '' : `<form class="stack" data-form="nick"><input id="nick" maxlength="16" value="" placeholder="${T('Twój nick')}" aria-label="${T('Twój nick')}"><button class="btn">${T('Wchodzę')}</button></form>`}</div></main>`;
+// Tylko gdy logowanie przez Discorda się nie udało.
+const vWho = () => `<main class="mid"><h2 class="ask">${T('Discord nie podał Twojego nicku')}</h2><div class="stack">
+  <button class="btn main" data-do="kanal">${T('Połącz z Discordem jeszcze raz')}</button>
+  <p>${T('Zgoda pozwala grze pokazać Twój nick z tego serwera i awatar. Możesz też wpisać nick ręcznie:')}</p>
+  <form class="stack" data-form="nick"><input id="nick" maxlength="16" value="${esc((prefs.name || '').slice(0, 16))}" placeholder="${T('Twój nick')}" aria-label="${T('Twój nick')}"><button class="btn">${T('Wchodzę')}</button></form>
+  <p class="why">${esc(ui.why || '')}</p></div></main>`;
 
 const vName = () => `<main class="mid">${bar(ui.next.create ? T('Nowy pokój') : T('Pokój {0}', ui.next.code), 'home')}
   <h2 class="ask">${T('Jak mają Cię widzieć inni?')}</h2><form class="stack" data-form="nick">
@@ -534,7 +537,7 @@ function now() {
   document.querySelectorAll('.qr').forEach(async (q) => {
     if (q.dataset.done === q.dataset.url) return;
     q.dataset.done = q.dataset.url;
-    const { default: qr } = await import('../vendor/qr.js?v=10');
+    const { default: qr } = await import('../vendor/qr.js?v=11');
     const c = qr(0, 'M'); c.addData(q.dataset.url); c.make();
     q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   });
@@ -599,7 +602,6 @@ function start() { const n = ui.next; ui.t0 = Date.now(); enter(n.code, n.create
 
 const DO = {
   home, kanal: () => channel(),
-  'kto-inny': () => channel(true),
   nowy: () => { room?.shut?.(); room = null; ui.next = { step: 1, create: {}, code: G.newCode() }; ui.view = 'nowy'; render(); scrollTo(0, 0); },
   krok: () => { ui.next.step = 1; render(); },
   dolacz: () => { ui.view = 'dolacz'; ui.focus = '#kod'; render(); scrollTo(0, 0); },
@@ -669,7 +671,6 @@ root.addEventListener('click', (e) => {
     render();
   } else if (d.set) setCfg({ [d.set]: JSON.parse(d.v) });
   else if (d.cat) { const c = cfgNow().cats; setCfg({ cats: c.includes(d.cat) ? c.filter((x) => x !== d.cat) : [...c, d.cat] }); if (d.cat === CUSTOM.id) ui.focus = '#custom'; }
-  else if (d.me) { iAm(ui.people[+d.i]); go({ code: D.code }); }
   else if (d.vote) room.act({ t: 'glos', v: d.vote });
   else if (d.emo) room.emo(d.emo);
 });
@@ -726,31 +727,20 @@ function route() {
   const c = G.cleanCode(location.hash.slice(1));
   if (c.length === 5) { if (room?.code !== c) go({ code: c }); } else if (ui.view !== 'dom' && ui.view === 'pokoj') home(); else render();
 }
-/** Zapamiętuje, kim jest gracz. Wpisany nick (bez id) oznacza grę bez awatara. */
-function iAm({ id = null, name, av = null }) { Object.assign(prefs, { name, av, did: id }); savePrefs(); }
+/** Zapamiętuje, kim jest gracz. Wpisany ręcznie nick oznacza grę bez awatara. */
+function iAm({ name, av = null }) { Object.assign(prefs, { name, av }); savePrefs(); }
 
-/**
- * Wejście do pokoju kanału. Zapamiętujemy osobę, a nie nick: nick i awatar bierzemy z Discorda
- * za każdym razem, więc na każdym serwerze gracz ma ten, który tam nosi.
- */
-async function channel(pick = false) {
-  ui.people = await D.people();
-  const find = () => ui.people.find((p) => p.id === prefs.did);
-  if (!pick && prefs.did && !find()) { // lista bywa spóźniona o chwilę
-    await new Promise((r) => setTimeout(r, 800));
-    ui.people = await D.people();
-  }
-  const list = ui.people;
-  const me = pick ? null : find() || (list.length === 1 ? list[0] : null);
-  if (me) iAm(me);
-  else if (list.length || !prefs.name || pick) { ui.view = 'kto'; return render(); }
+/** Wejście do pokoju kanału. Nick i awatar bierzemy z Discorda za każdym razem, bo nick zależy od serwera. */
+async function channel() {
+  ui.view = 'laduje'; render();
+  try { iAm(await D.me()); } catch (e) { console.warn(e); ui.why = e.message; ui.view = 'kto'; return render(); }
   go({ code: D.code });
 }
 
 purgeRooms();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
-  import('./discord.js?v=10').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+  import('./discord.js?v=11').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
     .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
