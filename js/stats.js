@@ -18,8 +18,13 @@ const KEY = 'ks:licznik';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
 const save = (x) => { try { localStorage.setItem(KEY, JSON.stringify(x)); } catch { /* prywatne okno */ } };
 
-export const counting = () => !load().nie && !navigator.globalPrivacyControl && navigator.doNotTrack !== '1';
-export function setCounting(v) { save({ ...load(), nie: v ? undefined : 1 }); }
+/** Własny wybór gracza jest najważniejszy. Bez niego szanujemy ustawienie „nie śledź” w przeglądarce. */
+export function counting() {
+  const x = load();
+  if (x.nie) return false;
+  return !!x.tak || (!globalThis.navigator?.globalPrivacyControl && globalThis.navigator?.doNotTrack !== '1');
+}
+export function setCounting(v) { save({ ...load(), nie: v ? undefined : 1, tak: v ? 1 : undefined }); }
 
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Dodaje 1. Na Discordzie wszyscy wychodzą przez wspólne adresy, więc rozkładamy to w czasie i ponawiamy. */
