@@ -2,7 +2,7 @@
 // Całe połączenie ze światem idzie tam przez <id aplikacji>.discordsays.com, a prefiksy
 // /b1, /b2 i /b3 muszą być ustawione w Developer Portal (Activities, URL Mappings). Opis w README.
 
-import { DiscordSDK } from '../vendor/discord.js?v=18';
+import { DiscordSDK } from '../vendor/discord.js?v=19';
 
 const ABC = 'ABCDEFGHJKLMNPRSTUWXYZ';
 
@@ -65,5 +65,6 @@ export async function startDiscord() {
       };
     },
     invite: () => sdk.commands.openInviteDialog(),
+    link: (url) => sdk.commands.openExternalLink({ url }).catch((e) => console.warn(e)),
   };
 }

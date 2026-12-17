@@ -1,7 +1,7 @@
 // Silnik gry: czyste zasady, bez sieci i bez ekranu.
 // Stan trzyma prowadzący (przeglądarka jednego z graczy) i tylko on go zmienia.
 
-import { CATS, CUSTOM, catOf, parseCustom } from './words.js?v=18';
+import { CATS, CUSTOM, catOf, parseCustom } from './words.js?v=19';
 
 export const MIN = 3;
 export const MAX = 20;

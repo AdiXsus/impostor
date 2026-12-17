@@ -1,12 +1,12 @@
-import { esc, morph } from './dom.js?v=18';
-import * as G from './game.js?v=18';
-import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=18';
-import { T, L, setLang } from './i18n.js?v=18';
-import { newIdentity, makeVault, idOf } from './net.js?v=18';
-import { Room, purgeRooms } from './room.js?v=18';
-import { INK, paint, Pen } from './canvas.js?v=18';
-import { countStart, countRound, modeOf, counting, setCounting } from './stats.js?v=18';
-import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=18';
+import { esc, morph } from './dom.js?v=19';
+import * as G from './game.js?v=19';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=19';
+import { T, L, setLang } from './i18n.js?v=19';
+import { newIdentity, makeVault, idOf } from './net.js?v=19';
+import { Room, purgeRooms } from './room.js?v=19';
+import { INK, paint, Pen } from './canvas.js?v=19';
+import { countStart, countRound, modeOf, counting, setCounting } from './stats.js?v=19';
+import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=19';
 
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -329,7 +329,25 @@ const vRules = () => `<main>${bar(T('Jak grać?'), 'home')}
   <h2>${T('⭐ Specjalne przypadki')}</h2><p>${T('Po włączeniu liczba impostorów jest losowa. Może nie być żadnego, a mogą nimi być wszyscy.')}</p>
   <h2>${T('🏆 Punkty')}</h2><p>${T('Wygrywa impostor: 2 punkty dla niego. Wygrywa ekipa: 1 punkt dla każdego. Za wskazanie impostora jest dodatkowy punkt.')}</p>
   <h2>${T('🔁 Powrót do pokoju')}</h2><p>${T('Po odświeżeniu albo utracie zasięgu wejdź z tym samym linkiem i wracasz na swoje miejsce. Z innego telefonu wpisz ten sam nick.')}</p></section>
-  ${D ? `<p class="links legal"><button class="link" data-do="licznik">${counting() ? T('Wyłącz anonimowy licznik uruchomień') : T('Włącz anonimowy licznik uruchomień')}</button></p>` : `<p class="links legal"><a class="link" href="terms-of-service.html">${T('Regulamin')}</a><a class="link" href="privacy-policy.html">${T('Polityka prywatności')}</a></p>`}</main>`;
+  <p class="links legal">${[['terms-of-service.html', T('Regulamin')], ['privacy-policy.html', T('Polityka prywatności')]].map(([f, t]) => (D ? `<button class="link" data-do="dokument" data-f="${f}">${t}</button>` : `<a class="link" href="${f}">${t}</a>`)).join('')}</p></main>`;
+
+/** Regulamin i polityka wewnątrz gry. Na Discordzie przejście na inną stronę zerwałoby połączenie z aktywnością. */
+const vDoc = () => {
+  const d = ui.doc, sw = `<button class="btn small" data-do="licznik">${counting() ? T('Wyłącz licznik') : T('Włącz licznik')}</button>`;
+  return `<main>${bar(d.title, 'zasady')}<section class="panel text doc">${d.html ? d.html.replace(/<button class="licz"[^>]*><\/button>/g, sw) : `<p>${d.err ? T('Nie udało się wczytać. Spróbuj ponownie za chwilę.') : T('Wczytuję…')}</p>`}</section></main>`;
+};
+async function openDoc(f) {
+  const d = ui.doc = { title: f.startsWith('terms') ? T('Regulamin') : T('Polityka prywatności') };
+  ui.view = 'dokument'; render(); scrollTo(0, 0);
+  try {
+    const r = await fetch(f, { cache: 'no-cache' });
+    if (!r.ok) throw new Error(r.status);
+    const a = new DOMParser().parseFromString(await r.text(), 'text/html').getElementById(L() === 'en' ? 'en' : 'pl');
+    a.querySelector('h1').remove();
+    d.html = a.innerHTML;
+  } catch (e) { console.warn(e); d.err = true; }
+  render();
+}
 
 /* ------------------------------------------------------------ ekrany: pokój */
 
@@ -559,13 +577,13 @@ function render() { if (!raf) { raf = requestAnimationFrame(now); late = setTime
 function now() {
   cancelAnimationFrame(raf); clearTimeout(late); raf = 0;
   const msgs = $('#msgs'), stick = !msgs || msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 40;
-  const v = { dom: vHome, nick: vName, dolacz: vJoin, nowy: vNew, kto: vWho, laduje: () => `<main class="mid"><div class="empty">${BALL}<p>${T('Łączę z Discordem…')}</p></div></main>`, zasady: vRules, pokoj: vRoom, lokalnie: vLocal }[ui.view]();
+  const v = { dom: vHome, nick: vName, dolacz: vJoin, nowy: vNew, kto: vWho, laduje: () => `<main class="mid"><div class="empty">${BALL}<p>${T('Łączę z Discordem…')}</p></div></main>`, zasady: vRules, dokument: vDoc, pokoj: vRoom, lokalnie: vLocal }[ui.view]();
   morph(root, `<div class="view" data-k="${ui.view}">${v}</div>${dialog()}<div class="toast" role="status" data-k="toast">${esc(ui.toast)}</div>`);
   const m = $('#msgs'); if (m && stick) m.scrollTop = m.scrollHeight;
   document.querySelectorAll('.qr').forEach(async (q) => {
     if (q.dataset.done === q.dataset.url) return;
     q.dataset.done = q.dataset.url;
-    const { default: qr } = await import('../vendor/qr.js?v=18');
+    const { default: qr } = await import('../vendor/qr.js?v=19');
     const c = qr(0, 'M'); c.addData(q.dataset.url); c.make();
     q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   });
@@ -643,6 +661,7 @@ function go(next) { ui.next = next; ui.t0 = Date.now(); ui.dlg = null; if (prefs
 function start() { const n = ui.next; ui.t0 = Date.now(); enter(n.code, n.create); }
 
 const DO = {
+  dokument: (el) => openDoc(el.dataset.f),
   licznik: () => { setCounting(!counting()); render(); },
   dzwiek: () => { loud = !loud; mem.set('dzwiek', loud); setSound(loud); render(); if (loud) setTimeout(() => sfx('word'), 120); },
   home, kanal: () => channel(),
@@ -702,6 +721,8 @@ const keys = () => { if (local.keys?.length !== local.names.length) local.keys =
 const saveNames = () => { prefs.names = local.names; savePrefs(); saveLocal(); };
 
 root.addEventListener('click', (e) => {
+  const a = D && e.target.closest('a[href]');
+  if (a) { e.preventDefault(); if (/\.html$/.test(a.getAttribute('href'))) openDoc(a.getAttribute('href')); else D.link(a.href); return; }
   if (e.target.classList.contains('veil')) return DO.close();
   const el = e.target.closest('button');
   if (!el || el.disabled) return;
@@ -789,7 +810,7 @@ purgeRooms();
 countStart();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
-  import('./discord.js?v=18').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+  import('./discord.js?v=19').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
     .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Statystyki | Impostor</title><meta name="robots" content="noindex"><meta name="theme-color" content="#290a4a"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/style.css?v=18">
+<title>Statystyki | Impostor</title><meta name="robots" content="noindex"><meta name="theme-color" content="#290a4a"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/style.css?v=19">
 <style>
 :root{--d:#e8447a;--w:#6f8cff}
 main{max-width:860px;padding-bottom:60px}
@@ -37,7 +37,7 @@ details{margin-top:14px}summary{cursor:pointer;min-height:44px;display:flex;alig
 <p class="note box">Osoba to jedno urządzenie: kto gra na telefonie i komputerze, liczy się dwa razy. Runda należy do miejsca, z którego gra prowadzący pokój. Licznik jest publiczny i nie ma zabezpieczeń, więc traktuj liczby jako przybliżone.</p>
 </main>
 <script type="module">
-import { API, SPACE, SINCE, MODES, day } from './js/stats.js?v=18';
+import { API, SPACE, SINCE, MODES, day } from './js/stats.js?v=19';
 const $ = (i) => document.getElementById(i), nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const N = 14, KEY = 'ks:statystyki', api = globalThis.statTest || API;
 let old = {}; try { old = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* nic */ }
@@ -86,8 +86,7 @@ let busy = false;
 async function run() {
   if (busy) return; busy = true; bad = false; $('again').textContent = 'Liczę…';
   for (const k of ['nowa-d', 'start-d', 'runda-d', 'nowa-w', 'start-w', 'runda-w']) { await get(k); show(); }
-  for (const m of MODES) { if (m !== 'telefon') await get(`tryb-d-${m}`); await get(`tryb-w-${m}`); }
-  show();
+  for (const m of MODES) { if (m !== 'telefon') await get(`tryb-d-${m}`); await get(`tryb-w-${m}`); show(); }
   for (const d of [...days].reverse()) { for (const k of ['osoba-d', 'osoba-w', 'runda-d', 'runda-w']) await get(`${k}-${d}`, d < today); show(); }
   try { localStorage.setItem(KEY, JSON.stringify(old)); } catch { /* nic */ }
   $('when').textContent = bad ? 'Część liczb się nie wczytała. Odśwież za chwilę.' : `Od 17 grudnia 2026, stan na ${new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}`;
