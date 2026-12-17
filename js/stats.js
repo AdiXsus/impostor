@@ -52,8 +52,12 @@ export async function countStart() {
   if (!load().n && await hit(`nowa-${from}`) && counting()) save({ ...load(), n: 1 });
 }
 
+/** Tryby gry: rozmowa na głos albo pisanie, słowa albo rysowanie, i gra na jednym telefonie. */
+export const MODES = ['glos-slowa', 'pisanie-slowa', 'glos-rysunek', 'pisanie-rysunek', 'telefon'];
+export const modeOf = (c) => `${c.style === 'blisko' ? 'glos' : 'pisanie'}-${c.kind === 'rysunek' ? 'rysunek' : 'slowa'}`;
+
 /** Rozegrana runda. Zgłasza ją tylko przeglądarka, która prowadzi pokój. */
-export function countRound() {
+export function countRound(mode) {
   if (!base || !counting()) return;
-  hit(`runda-${from}-${day()}`); hit(`runda-${from}`, 6000);
+  hit(`runda-${from}-${day()}`); hit(`runda-${from}`, 6000); hit(`tryb-${from}-${mode}`, 6000);
 }

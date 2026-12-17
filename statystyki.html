@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Statystyki | Impostor</title><meta name="robots" content="noindex"><meta name="theme-color" content="#290a4a"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/style.css?v=17">
+<title>Statystyki | Impostor</title><meta name="robots" content="noindex"><meta name="theme-color" content="#290a4a"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/style.css?v=18">
 <style>
 :root{--d:#e8447a;--w:#6f8cff}
 main{max-width:860px;padding-bottom:60px}
@@ -13,6 +13,8 @@ nav button{min-height:44px;padding:0 16px;border-radius:13px;background:var(--pa
 .tiles h2{display:flex;align-items:center;gap:9px;margin-bottom:6px}.tiles h2 i{width:14px;height:14px;border-radius:4px}
 .tiles p{display:flex;justify-content:space-between;align-items:baseline;padding:9px 0;border-top:1px solid var(--line);color:var(--dim)}.tiles b{font-size:26px;font-weight:700;line-height:1.2;color:#fff}
 .tiles span{color:var(--dim);font-size:15px}.tiles b{display:block;font-size:34px;font-weight:700;line-height:1.2}
+.mode{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:12px 0;border-top:1px solid var(--line)}.mode b{font-size:20px;grid-row:span 2;align-self:center}.mode small{color:var(--dim);font-size:14px}
+.mode>div{grid-column:1/-1;display:flex;gap:2px;height:14px;margin-top:6px}.mode i{min-width:3px}.mode i:last-child{border-radius:0 4px 4px 0}
 h2{font-size:20px}.key{display:flex;gap:18px;margin:8px 0 18px;color:var(--dim);font-size:15px}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px}
 .plot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px}
 .ticks{position:relative;height:190px;min-width:18px;color:var(--dim);font-size:13px;text-align:right}.ticks span{position:absolute;right:0;transform:translateY(50%)}
@@ -31,10 +33,11 @@ details{margin-top:14px}summary{cursor:pointer;min-height:44px;display:flex;alig
 <section class="box"><h2>Osoby każdego dnia</h2><div class="key"><span><i style="background:var(--d)"></i>Discord</span><span><i style="background:var(--w)"></i>Strona</span></div>
 <div class="plot"><div class="ticks" id="ticks"></div><div class="bars" id="bars"></div><div class="days" id="days"></div></div><p class="tip" id="tip" aria-live="polite"></p>
 <details><summary>Pokaż w tabeli</summary><div class="tab"><table><thead><tr><th>Dzień</th><th>Osoby Discord</th><th>Osoby strona</th><th>Rundy Discord</th><th>Rundy strona</th></tr></thead><tbody id="rows"></tbody></table></div></details></section>
+<section class="box"><h2>Rundy według trybu</h2><div class="key"><span><i style="background:var(--d)"></i>Discord</span><span><i style="background:var(--w)"></i>Strona</span></div><div id="modes"></div></section>
 <p class="note box">Osoba to jedno urządzenie: kto gra na telefonie i komputerze, liczy się dwa razy. Runda należy do miejsca, z którego gra prowadzący pokój. Licznik jest publiczny i nie ma zabezpieczeń, więc traktuj liczby jako przybliżone.</p>
 </main>
 <script type="module">
-import { API, SPACE, SINCE, day } from './js/stats.js?v=17';
+import { API, SPACE, SINCE, MODES, day } from './js/stats.js?v=18';
 const $ = (i) => document.getElementById(i), nap = (ms) => new Promise((r) => setTimeout(r, ms));
 const N = 14, KEY = 'ks:statystyki', api = globalThis.statTest || API;
 let old = {}; try { old = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* nic */ }
@@ -61,6 +64,13 @@ const ppl = (n) => { const a = n % 10, b = n % 100; return n === 1 ? '1 osoba' :
 function show() {
   $('dn').textContent = num(val['nowa-d']);
   $('tiles').innerHTML = [['d', 'Discord'], ['w', 'Strona']].map(([x, t]) => `<div class="box"><h2><i style="background:var(--${x})"></i>${t}</h2>${[['Osoby dziś', `osoba-${x}-${today}`], ['Osoby łącznie', `nowa-${x}`], ['Włączenia', `start-${x}`], ['Rozegrane rundy', `runda-${x}`]].map(([n, k]) => `<p>${n}<b>${num(val[k])}</b></p>`).join('')}</div>`).join('');
+  const M = MODES.map((m, i) => [['Na głos, słowa', 'Na piśmie, słowa', 'Na głos, rysowanie', 'Na piśmie, rysowanie', 'Jeden telefon'][i], val[`tryb-d-${m}`], val[`tryb-w-${m}`]]);
+  M[4][1] = 0;
+  // Rundy sprzed wersji 18 nie miały zapisanego trybu.
+  const known = M.every((x) => x[1] !== undefined && x[2] !== undefined), rest = (x, j) => (known ? Math.max(0, (val[`runda-${x}`] || 0) - M.reduce((a, r) => a + r[j], 0)) : 0);
+  const R = [rest('d', 1), rest('w', 2)]; if (R[0] + R[1]) M.push(['Wcześniejsze, bez zapisanego trybu', ...R]);
+  const most = Math.max(1, ...M.map((r) => (r[1] || 0) + (r[2] || 0)));
+  $('modes').innerHTML = M.map(([n, a, b], i) => `<div class="mode"><span>${n}</span><b>${a === undefined || b === undefined ? '…' : num(a + b)}</b><small>${i === 4 ? 'tylko na stronie' : `Discord ${num(a)}, strona ${num(b)}`}</small><div>${a ? `<i style="width:${a / most * 100}%;background:var(--d)"></i>` : ''}${b ? `<i style="width:${b / most * 100}%;background:var(--w)"></i>` : ''}</div></div>`).join('');
   const P = days.map((d) => [val[`osoba-d-${d}`] || 0, val[`osoba-w-${d}`] || 0]), top = Math.max(4, ...P.map(([a, b]) => a + b));
   const st = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((s) => top / s <= 4) || Math.ceil(top / 4), max = Math.ceil(top / st) * st, tk = []; for (let x = 0; x <= max; x += st) tk.push(x);
   $('ticks').innerHTML = tk.map((x) => `<span style="bottom:${x / max * 100}%">${num(x)}</span>`).join('');
@@ -76,6 +86,8 @@ let busy = false;
 async function run() {
   if (busy) return; busy = true; bad = false; $('again').textContent = 'Liczę…';
   for (const k of ['nowa-d', 'start-d', 'runda-d', 'nowa-w', 'start-w', 'runda-w']) { await get(k); show(); }
+  for (const m of MODES) { if (m !== 'telefon') await get(`tryb-d-${m}`); await get(`tryb-w-${m}`); }
+  show();
   for (const d of [...days].reverse()) { for (const k of ['osoba-d', 'osoba-w', 'runda-d', 'runda-w']) await get(`${k}-${d}`, d < today); show(); }
   try { localStorage.setItem(KEY, JSON.stringify(old)); } catch { /* nic */ }
   $('when').textContent = bad ? 'Część liczb się nie wczytała. Odśwież za chwilę.' : `Od 17 grudnia 2026, stan na ${new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}`;

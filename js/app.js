@@ -1,12 +1,12 @@
-import { esc, morph } from './dom.js?v=17';
-import * as G from './game.js?v=17';
-import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=17';
-import { T, L, setLang } from './i18n.js?v=17';
-import { newIdentity, makeVault, idOf } from './net.js?v=17';
-import { Room, purgeRooms } from './room.js?v=17';
-import { INK, paint, Pen } from './canvas.js?v=17';
-import { countStart, countRound, counting, setCounting } from './stats.js?v=17';
-import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=17';
+import { esc, morph } from './dom.js?v=18';
+import * as G from './game.js?v=18';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=18';
+import { T, L, setLang } from './i18n.js?v=18';
+import { newIdentity, makeVault, idOf } from './net.js?v=18';
+import { Room, purgeRooms } from './room.js?v=18';
+import { INK, paint, Pen } from './canvas.js?v=18';
+import { countStart, countRound, modeOf, counting, setCounting } from './stats.js?v=18';
+import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=18';
 
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -102,7 +102,7 @@ function listen(S) {
   heard = s;
   for (const [id, at] of cues(old, s)) sfx(id, { at });
   if (drums(old, s)) drum();
-  if (room.hosting && old?.code === s.code && old.rid === s.rid && old.ph !== 'wynik' && s.ph === 'wynik') countRound();
+  if (room.hosting && old?.code === s.code && old.rid === s.rid && old.ph !== 'wynik' && s.ph === 'wynik') countRound(modeOf(S.cfg));
 }
 function drum() { ui.drum = Date.now() + DRUM * 1000; clearTimeout(drumT); drumT = setTimeout(render, DRUM * 1000 + 20); }
 const vDrum = () => `<div class="stage" data-k="drum"><div class="empty drum">${BALL}<h2>${T('Odsłaniamy karty…')}</h2></div></div>`;
@@ -329,7 +329,7 @@ const vRules = () => `<main>${bar(T('Jak grać?'), 'home')}
   <h2>${T('⭐ Specjalne przypadki')}</h2><p>${T('Po włączeniu liczba impostorów jest losowa. Może nie być żadnego, a mogą nimi być wszyscy.')}</p>
   <h2>${T('🏆 Punkty')}</h2><p>${T('Wygrywa impostor: 2 punkty dla niego. Wygrywa ekipa: 1 punkt dla każdego. Za wskazanie impostora jest dodatkowy punkt.')}</p>
   <h2>${T('🔁 Powrót do pokoju')}</h2><p>${T('Po odświeżeniu albo utracie zasięgu wejdź z tym samym linkiem i wracasz na swoje miejsce. Z innego telefonu wpisz ten sam nick.')}</p></section>
-  <p class="links legal"><button class="link" data-do="licznik">${counting() ? T('Wyłącz anonimowy licznik uruchomień') : T('Włącz anonimowy licznik uruchomień')}</button></p>${D ? '' : `<p class="links legal"><a class="link" href="terms-of-service.html">${T('Regulamin')}</a><a class="link" href="privacy-policy.html">${T('Polityka prywatności')}</a></p>`}</main>`;
+  ${D ? `<p class="links legal"><button class="link" data-do="licznik">${counting() ? T('Wyłącz anonimowy licznik uruchomień') : T('Włącz anonimowy licznik uruchomień')}</button></p>` : `<p class="links legal"><a class="link" href="terms-of-service.html">${T('Regulamin')}</a><a class="link" href="privacy-policy.html">${T('Polityka prywatności')}</a></p>`}</main>`;
 
 /* ------------------------------------------------------------ ekrany: pokój */
 
@@ -565,7 +565,7 @@ function now() {
   document.querySelectorAll('.qr').forEach(async (q) => {
     if (q.dataset.done === q.dataset.url) return;
     q.dataset.done = q.dataset.url;
-    const { default: qr } = await import('../vendor/qr.js?v=17');
+    const { default: qr } = await import('../vendor/qr.js?v=18');
     const c = qr(0, 'M'); c.addData(q.dataset.url); c.make();
     q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   });
@@ -694,7 +694,7 @@ const DO = {
     saveLocal(); render(); scrollTo(0, 0);
   },
   'l-peek': (el) => { ui.on = false; ui.dlg = { k: 'peek', i: +el.dataset.i }; render(); },
-  'l-reveal': () => { local.ph = 'wynik'; countRound(); sfx('reveal'); drum(); saveLocal(); render(); },
+  'l-reveal': () => { local.ph = 'wynik'; countRound('telefon'); sfx('reveal'); drum(); saveLocal(); render(); },
   'l-setup': () => { local.ph = 'sklad'; saveLocal(); render(); },
   'l-stop': () => { local.ph = 'sklad'; saveLocal(); render(); },
 };
@@ -789,7 +789,7 @@ purgeRooms();
 countStart();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
-  import('./discord.js?v=17').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+  import('./discord.js?v=18').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
     .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

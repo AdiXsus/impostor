@@ -5,6 +5,7 @@ import * as G from '../js/game.js';
 import { WORDS } from '../js/words.js';
 import { missing, setLang, T } from '../js/i18n.js';
 import { snap, cues } from '../js/sound.js';
+import { MODES, modeOf } from '../js/stats.js';
 import { roundKey, halve, sealRound, openRound, newIdentity, idOf } from '../js/net.js';
 
 function room(n, cfg = {}) {
@@ -238,3 +239,8 @@ test('kopia dla zastępców nie zdradza hasła ani ról', async () => {
   assert.equal(G.withSecret(open, null).phase, 'lobby');
 });
 test('id gracza wynika z jego klucza', async () => { const x = await newIdentity(); assert.equal(x.id, await idOf(x.pub)); assert.match(x.id, /^[0-9a-f]{16}$/); });
+
+test('każdy tryb gry ma swój licznik', () => {
+  const all = ['blisko', 'zdalnie'].flatMap((style) => ['slowa', 'rysunek'].map((kind) => modeOf({ style, kind })));
+  assert.deepEqual([...all, 'telefon'].sort(), [...MODES].sort());
+});
