@@ -213,6 +213,7 @@ const EN = {
   "Najpierw sprawdź kartę": "Check your card first",
   "Zacznij bez czekania": "Start without waiting",
   "pominięte": "skipped",
+  "Przewodnik, przykładowe hasła i porady": "Guide, example words and tips",
   "Wyłącz licznik": "Turn the counter off",
   "Włącz licznik": "Turn the counter on",
   "Wczytuję…": "Loading…",

@@ -1,12 +1,12 @@
-import { esc, morph } from './dom.js?v=19';
-import * as G from './game.js?v=19';
-import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=19';
-import { T, L, setLang } from './i18n.js?v=19';
-import { newIdentity, makeVault, idOf } from './net.js?v=19';
-import { Room, purgeRooms } from './room.js?v=19';
-import { INK, paint, Pen } from './canvas.js?v=19';
-import { countStart, countRound, modeOf, counting, setCounting } from './stats.js?v=19';
-import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=19';
+import { esc, morph } from './dom.js?v=20';
+import * as G from './game.js?v=20';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=20';
+import { T, L, setLang } from './i18n.js?v=20';
+import { newIdentity, makeVault, idOf } from './net.js?v=20';
+import { Room, purgeRooms } from './room.js?v=20';
+import { INK, paint, Pen } from './canvas.js?v=20';
+import { countStart, countRound, modeOf, counting, setCounting } from './stats.js?v=20';
+import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=20';
 
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -289,7 +289,7 @@ function vHome() {
       ${tile('data-do="dolacz"', '🔑', T('Dołącz do pokoju'), T('Wpisz kod od znajomych'))}
       ${tile('data-do="lokalnie"', '📱', T('Jeden telefon'), T('Podajecie go sobie z ręki do ręki'))}
       ${tile('data-do="zasady"', '❓', T('Jak grać?'), T('Zasady w minutę'))}
-    </nav></main>`;
+    </nav><p class="links"><a class="link" href="${L() === 'en' ? 'how-to-play-impostor' : 'jak-grac-w-impostora'}.html">${T('Przewodnik, przykładowe hasła i porady')}</a></p></main>`;
 }
 
 const vJoin = () => `<main class="mid">${bar(T('Dołącz do pokoju'), 'home')}<form class="stack" data-form="kod">
@@ -583,7 +583,7 @@ function now() {
   document.querySelectorAll('.qr').forEach(async (q) => {
     if (q.dataset.done === q.dataset.url) return;
     q.dataset.done = q.dataset.url;
-    const { default: qr } = await import('../vendor/qr.js?v=19');
+    const { default: qr } = await import('../vendor/qr.js?v=20');
     const c = qr(0, 'M'); c.addData(q.dataset.url); c.make();
     q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   });
@@ -810,7 +810,7 @@ purgeRooms();
 countStart();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
-  import('./discord.js?v=19').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+  import('./discord.js?v=20').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
     .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

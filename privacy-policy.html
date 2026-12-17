@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Polityka prywatności / Privacy Policy | Impostor</title><meta name="theme-color" content="#290a4a"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/style.css?v=19">
+<title>Polityka prywatności / Privacy Policy | Impostor</title><meta name="theme-color" content="#290a4a"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/style.css?v=20">
 <style>main{max-width:720px;padding-bottom:60px}.legal{padding:24px;margin-top:16px}.legal h1{font-size:28px}.legal h2{font-size:19px;margin:24px 0 8px}.legal p,.legal li{color:#efe4fb}.legal p+p{margin-top:8px}.legal ul{list-style:disc;padding-left:22px;display:grid;gap:6px}.legal a,nav a{color:#ffd166}nav{display:flex;flex-wrap:wrap;gap:8px 20px;padding:22px 4px 0}.date{color:#d9c8ee;margin-top:6px}</style></head>
 <body><main><nav><a href="./">Impostor</a><a href="#pl">Polski</a><a href="#en">English</a><a href="terms-of-service.html">Terms of Service</a></nav>
 <article class="panel legal" id="pl" lang="pl"><h1>Polityka prywatności</h1><p class="date">Obowiązuje od 17 grudnia 2026</p><h2>W skrócie</h2><p>Gra nie ma kont, reklam ani śledzących ciasteczek. Liczy tylko, ile razy ją uruchomiono i ile rund zagrano. Autor nie prowadzi bazy danych graczy i nie sprzedaje danych.</p>
@@ -23,7 +23,7 @@
 <h2>8. Changes</h2><p>The current version and date are always on this page.</p></article>
 <style>.licz:not([hidden]){display:block}.licz{min-height:40px;margin:8px 0 2px;padding:6px 16px;border-radius:12px;border:1px solid rgb(255 255 255/.3);background:rgb(255 255 255/.1);color:#fff;font:600 15px Rubik,sans-serif;cursor:pointer}</style>
 <script type="module">
-import { counting, setCounting } from './js/stats.js?v=19';
+import { counting, setCounting } from './js/stats.js?v=20';
 const all = document.querySelectorAll('.licz');
 const show = () => all.forEach((b) => { const en = b.closest('[lang]').lang === 'en', on = counting(); b.hidden = false; b.textContent = en ? (on ? 'Turn the counter off' : 'Turn the counter on') : (on ? 'Wyłącz licznik' : 'Włącz licznik'); });
 all.forEach((b) => { b.onclick = () => { setCounting(!counting()); show(); }; });

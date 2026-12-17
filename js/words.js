@@ -2,7 +2,7 @@
 // Skojarzenia trafiają do impostora, jeśli pokój ma włączone podpowiedzi,
 // więc mają naprowadzać, ale nie zdradzać.
 
-import { EN } from './words.en.js?v=19';
+import { EN } from './words.en.js?v=20';
 
 const RAW = {
   latwe: ['Na rozgrzewkę', '🟢', `
