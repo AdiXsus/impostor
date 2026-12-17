@@ -1,11 +1,12 @@
-import { esc, morph } from './dom.js?v=15';
-import * as G from './game.js?v=15';
-import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=15';
-import { T, L, setLang } from './i18n.js?v=15';
-import { newIdentity, makeVault, idOf } from './net.js?v=15';
-import { Room, purgeRooms } from './room.js?v=15';
-import { INK, paint, Pen } from './canvas.js?v=15';
-import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=15';
+import { esc, morph } from './dom.js?v=16';
+import * as G from './game.js?v=16';
+import { CATS, CUSTOM, WORDS, catName, parseCustom } from './words.js?v=16';
+import { T, L, setLang } from './i18n.js?v=16';
+import { newIdentity, makeVault, idOf } from './net.js?v=16';
+import { Room, purgeRooms } from './room.js?v=16';
+import { INK, paint, Pen } from './canvas.js?v=16';
+import { countStart, countRound, counting, setCounting } from './stats.js?v=16';
+import { sfx, wake, setSound, snap, cues, drums, DRUM } from './sound.js?v=16';
 
 const TITLE = 'Impostor';
 const $ = (s, el = document) => el.querySelector(s);
@@ -101,6 +102,7 @@ function listen(S) {
   heard = s;
   for (const [id, at] of cues(old, s)) sfx(id, { at });
   if (drums(old, s)) drum();
+  if (room.hosting && old?.code === s.code && old.rid === s.rid && old.ph !== 'wynik' && s.ph === 'wynik') countRound();
 }
 function drum() { ui.drum = Date.now() + DRUM * 1000; clearTimeout(drumT); drumT = setTimeout(render, DRUM * 1000 + 20); }
 const vDrum = () => `<div class="stage" data-k="drum"><div class="empty drum">${BALL}<h2>${T('Odsłaniamy karty…')}</h2></div></div>`;
@@ -326,7 +328,8 @@ const vRules = () => `<main>${bar(T('Jak grać?'), 'home')}
   <h2>${T('🎯 Ostatnia szansa')}</h2><p>${T('Złapany impostor może jeszcze zgadnąć hasło. Jeśli trafi, wygrywa.')}</p>
   <h2>${T('⭐ Specjalne przypadki')}</h2><p>${T('Po włączeniu liczba impostorów jest losowa. Może nie być żadnego, a mogą nimi być wszyscy.')}</p>
   <h2>${T('🏆 Punkty')}</h2><p>${T('Wygrywa impostor: 2 punkty dla niego. Wygrywa ekipa: 1 punkt dla każdego. Za wskazanie impostora jest dodatkowy punkt.')}</p>
-  <h2>${T('🔁 Powrót do pokoju')}</h2><p>${T('Po odświeżeniu albo utracie zasięgu wejdź z tym samym linkiem i wracasz na swoje miejsce. Z innego telefonu wpisz ten sam nick.')}</p></section>${D ? '' : `<p class="links legal"><a class="link" href="terms-of-service.html">${T('Regulamin')}</a><a class="link" href="privacy-policy.html">${T('Polityka prywatności')}</a></p>`}</main>`;
+  <h2>${T('🔁 Powrót do pokoju')}</h2><p>${T('Po odświeżeniu albo utracie zasięgu wejdź z tym samym linkiem i wracasz na swoje miejsce. Z innego telefonu wpisz ten sam nick.')}</p></section>
+  <p class="links legal"><button class="link" data-do="licznik">${counting() ? T('Wyłącz anonimowy licznik uruchomień') : T('Włącz anonimowy licznik uruchomień')}</button></p>${D ? '' : `<p class="links legal"><a class="link" href="terms-of-service.html">${T('Regulamin')}</a><a class="link" href="privacy-policy.html">${T('Polityka prywatności')}</a></p>`}</main>`;
 
 /* ------------------------------------------------------------ ekrany: pokój */
 
@@ -562,7 +565,7 @@ function now() {
   document.querySelectorAll('.qr').forEach(async (q) => {
     if (q.dataset.done === q.dataset.url) return;
     q.dataset.done = q.dataset.url;
-    const { default: qr } = await import('../vendor/qr.js?v=15');
+    const { default: qr } = await import('../vendor/qr.js?v=16');
     const c = qr(0, 'M'); c.addData(q.dataset.url); c.make();
     q.innerHTML = c.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
   });
@@ -640,6 +643,7 @@ function go(next) { ui.next = next; ui.t0 = Date.now(); ui.dlg = null; if (prefs
 function start() { const n = ui.next; ui.t0 = Date.now(); enter(n.code, n.create); }
 
 const DO = {
+  licznik: () => { setCounting(!counting()); render(); },
   dzwiek: () => { loud = !loud; mem.set('dzwiek', loud); setSound(loud); render(); if (loud) setTimeout(() => sfx('word'), 120); },
   home, kanal: () => channel(),
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast(T('Pełny ekran jest tu zablokowany.'))),
@@ -690,7 +694,7 @@ const DO = {
     saveLocal(); render(); scrollTo(0, 0);
   },
   'l-peek': (el) => { ui.on = false; ui.dlg = { k: 'peek', i: +el.dataset.i }; render(); },
-  'l-reveal': () => { local.ph = 'wynik'; sfx('reveal'); drum(); saveLocal(); render(); },
+  'l-reveal': () => { local.ph = 'wynik'; countRound(); sfx('reveal'); drum(); saveLocal(); render(); },
   'l-setup': () => { local.ph = 'sklad'; saveLocal(); render(); },
   'l-stop': () => { local.ph = 'sklad'; saveLocal(); render(); },
 };
@@ -782,9 +786,10 @@ async function channel() {
 }
 
 purgeRooms();
+countStart();
 if (IN_DISCORD) {
   ui.view = 'laduje'; render();
-  import('./discord.js?v=15').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
+  import('./discord.js?v=16').then((m) => m.startDiscord()).then((d) => { D = d; return channel(); })
     .catch((e) => { console.error(e); ui.view = 'laduje'; toast(T('Nie udało się połączyć z Discordem. Zamknij aktywność i otwórz ją ponownie.')); });
 } else route();
 if (!IN_DISCORD && 'serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});

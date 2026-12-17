@@ -3,7 +3,7 @@
 // przez kilka godzin mieszać stare pliki z nowymi.
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 
-const files = ['index.html', 'privacy-policy.html', 'terms-of-service.html', 'sw.js', ...readdirSync('js').map((f) => 'js/' + f)];
+const files = ['index.html', 'privacy-policy.html', 'terms-of-service.html', 'statystyki.html', 'sw.js', ...readdirSync('js').map((f) => 'js/' + f)];
 const now = Number(readFileSync('sw.js', 'utf8').match(/'impostor-(\d+)'/)[1]);
 const v = process.argv[2] === '--zostaw' ? now : now + 1;
 

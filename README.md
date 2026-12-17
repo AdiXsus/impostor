@@ -34,6 +34,9 @@ Ta sama strona działa jako aktywność na kanale Discorda (`js/discord.js`). Po
 | `/b1` | `broker.emqx.io:8084` |
 | `/b2` | `broker.hivemq.com:8884` |
 | `/b3` | `public.cloud.shiftr.io` |
+| `/stat` | `abacus.jasoncameron.dev` |
+
+`/stat` to licznik uruchomień i rund (`js/stats.js`), bez żadnych danych graczy. Wyniki są na stronie `statystyki.html`. Bez tego wpisu gra działa normalnie, tylko nie liczy uruchomień na Discordzie.
 
 Kategoria „Pikantne 18+” jest dostępna tylko na stronie. Pokój, do którego wejdzie ktoś z Discorda, traci ją na stałe (`safe` w `js/game.js`), bo zasady katalogu aplikacji nie pozwalają na treści 18+.
 

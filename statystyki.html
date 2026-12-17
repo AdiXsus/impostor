@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statystyki | Impostor</title><meta name="robots" content="noindex"><meta name="theme-color" content="#290a4a"><link rel="icon" href="icons/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="css/style.css?v=16">
+<style>
+:root{--d:#e8447a;--w:#6f8cff}
+main{max-width:860px;padding-bottom:60px}
+nav{display:flex;justify-content:space-between;align-items:center;padding:16px 0 8px}nav a{color:var(--gold)}
+nav button{min-height:44px;padding:0 16px;border-radius:13px;background:var(--panel-2);border:1px solid var(--line);font-weight:600}
+.box{background:#21093c;border:1px solid var(--line);border-radius:22px;padding:22px;margin-top:14px}
+.hero b{display:block;font-size:clamp(64px,16vw,112px);line-height:1;font-weight:800;letter-spacing:-.03em}
+.hero p{font-size:20px;margin-top:8px}.box small,.note{color:var(--dim);font-size:15px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-top:14px}.tiles .box{margin:0}
+.tiles span{color:var(--dim);font-size:15px}.tiles b{display:block;font-size:34px;font-weight:700;line-height:1.2}
+h2{font-size:20px}.key{display:flex;gap:18px;margin:8px 0 18px;color:var(--dim);font-size:15px}.key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px}
+.plot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 10px}
+.ticks{position:relative;height:190px;min-width:18px;color:var(--dim);font-size:13px;text-align:right}.ticks span{position:absolute;right:0;transform:translateY(50%)}
+.bars{position:relative;height:190px;display:flex;border-bottom:1px solid rgb(255 255 255/.3)}.bars hr{position:absolute;left:0;right:0;border:0;border-top:1px solid rgb(255 255 255/.1)}
+.bars button{flex:1;min-width:0;position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:2px;border-radius:6px 6px 0 0}
+.bars button:is(:hover,:focus-visible){background:rgb(255 255 255/.07)}
+.bars i{width:min(24px,70%);min-height:3px}.bars i:first-of-type{border-radius:4px 4px 0 0}
+.days{grid-column:2;display:flex;color:var(--dim);font-size:13px;padding-top:6px}.days span{flex:1;min-width:0;text-align:center;white-space:nowrap}
+.tip{min-height:24px;margin-top:12px;font-size:16px}
+details{margin-top:14px}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--gold)}
+.tab{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}th,td{padding:8px;text-align:right;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}th{color:var(--dim);font-weight:500}
+</style></head>
+<body><main><nav><a href="./">Impostor</a><button id="again" type="button">Odśwież</button></nav>
+<section class="box hero"><b id="dn">…</b><p>Tyle osób uruchomiło Impostora na Discordzie</p><small id="when">Od 17 grudnia 2026</small></section>
+<div class="tiles" id="tiles"></div>
+<section class="box"><h2>Osoby każdego dnia</h2><div class="key"><span><i style="background:var(--d)"></i>Discord</span><span><i style="background:var(--w)"></i>Strona</span></div>
+<div class="plot"><div class="ticks" id="ticks"></div><div class="bars" id="bars"></div><div class="days" id="days"></div></div><p class="tip" id="tip" aria-live="polite"></p>
+<details><summary>Pokaż w tabeli</summary><div class="tab"><table><thead><tr><th>Dzień</th><th>Osoby Discord</th><th>Osoby strona</th><th>Włączenia</th><th>Rundy</th></tr></thead><tbody id="rows"></tbody></table></div></details></section>
+<p class="note box">Osoba to jedno urządzenie: kto gra na telefonie i komputerze, liczy się dwa razy. Licznik jest publiczny i nie ma zabezpieczeń, więc traktuj liczby jako przybliżone.</p>
+</main>
+<script type="module">
+import { API, SPACE, SINCE, day } from './js/stats.js?v=16';
+const $ = (i) => document.getElementById(i), nap = (ms) => new Promise((r) => setTimeout(r, ms));
+const N = 14, KEY = 'ks:statystyki', api = globalThis.statTest || API;
+let old = {}; try { old = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* nic */ }
+const today = day(), days = [];
+for (let i = N - 1; i >= 0; i--) { const d = day(Date.now() - i * 864e5); if (d >= SINCE && !days.includes(d)) days.push(d); }
+const val = {}; let bad = false;
+// Licznik przyjmuje około 30 pytań na 10 sekund, więc pytamy po kolei, a minione dni pamiętamy.
+async function get(k, past) {
+  if (past && old[k] !== undefined) { val[k] = old[k]; return; }
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch(`${api}/get/${SPACE}/${k}`, { cache: 'no-store', credentials: 'omit' });
+      if (r.status === 404) { val[k] = 0; break; }
+      if (r.ok) { val[k] = (await r.json()).value; break; }
+    } catch { /* spróbujemy jeszcze raz */ }
+    await nap(2500);
+  }
+  if (val[k] === undefined) bad = true; else if (past) old[k] = val[k];
+  await nap(120);
+}
+const num = (x) => (x === undefined ? '…' : x.toLocaleString('pl-PL')), sum = (a, b) => (a === undefined || b === undefined ? undefined : a + b);
+const short = (d) => `${+d.slice(8)}.${d.slice(5, 7)}`;
+const ppl = (n) => { const a = n % 10, b = n % 100; return n === 1 ? '1 osoba' : a > 1 && a < 5 && (b < 12 || b > 14) ? `${n} osoby` : `${n} osób`; };
+function show() {
+  $('dn').textContent = num(val['nowa-d']);
+  $('tiles').innerHTML = [['Dziś na Discordzie', val[`osoba-d-${today}`]], ['Włączeń na Discordzie', val['start-d']], ['Rozegranych rund', sum(val['runda-d'], val['runda-w'])], ['Osób na stronie', val['nowa-w']]].map(([t, v]) => `<div class="box"><span>${t}</span><b>${num(v)}</b></div>`).join('');
+  const P = days.map((d) => [val[`osoba-d-${d}`] || 0, val[`osoba-w-${d}`] || 0]), top = Math.max(4, ...P.map(([a, b]) => a + b));
+  const st = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((s) => top / s <= 4) || Math.ceil(top / 4), max = Math.ceil(top / st) * st, tk = []; for (let x = 0; x <= max; x += st) tk.push(x);
+  $('ticks').innerHTML = tk.map((x) => `<span style="bottom:${x / max * 100}%">${num(x)}</span>`).join('');
+  const txt = (i) => `${short(days[i])}: ${ppl(P[i][0])} na Discordzie, ${ppl(P[i][1])} na stronie`;
+  $('bars').innerHTML = tk.slice(1).map((x) => `<hr style="bottom:${x / max * 100}%">`).join('') + days.map((d, i) => `<button type="button" data-i="${i}" aria-label="${txt(i)}">${P[i][1] ? `<i style="height:${P[i][1] / max * 100}%;background:var(--w)"></i>` : ''}${P[i][0] ? `<i style="height:${P[i][0] / max * 100}%;background:var(--d)"></i>` : ''}</button>`).join('');
+  $('days').innerHTML = days.map((d, i) => `<span>${days.length < 8 || (days.length - 1 - i) % 3 === 0 ? short(d) : ''}</span>`).join('');
+  const tip = (i) => { $('tip').textContent = txt(i); };
+  tip(days.length - 1);
+  document.querySelectorAll('.bars button').forEach((b) => { b.onpointerenter = b.onfocus = b.onclick = () => tip(+b.dataset.i); });
+  $('rows').innerHTML = [...days].reverse().map((d) => `<tr><td>${short(d)}</td>${[val[`osoba-d-${d}`], val[`osoba-w-${d}`], sum(val[`start-d-${d}`], val[`start-w-${d}`]), sum(val[`runda-d-${d}`], val[`runda-w-${d}`])].map((x) => `<td>${num(x)}</td>`).join('')}</tr>`).join('');
+}
+let busy = false;
+async function run() {
+  if (busy) return; busy = true; bad = false; $('again').textContent = 'Liczę…';
+  for (const k of ['nowa-d', 'start-d', 'runda-d', 'runda-w', 'nowa-w']) { await get(k); show(); }
+  for (const d of [...days].reverse()) { for (const k of ['osoba-d', 'osoba-w', 'start-d', 'start-w', 'runda-d', 'runda-w']) await get(`${k}-${d}`, d < today); show(); }
+  try { localStorage.setItem(KEY, JSON.stringify(old)); } catch { /* nic */ }
+  $('when').textContent = bad ? 'Część liczb się nie wczytała. Odśwież za chwilę.' : `Od 17 grudnia 2026, stan na ${new Date().toLocaleTimeString('pl-PL', { hour: '2-digit', minute: '2-digit' })}`;
+  $('again').textContent = 'Odśwież'; busy = false;
+}
+$('again').onclick = run; show(); run();
+</script></body></html>
